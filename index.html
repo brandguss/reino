@@ -47,6 +47,7 @@
   .arbol button.on{opacity:1;filter:none}
   .flecha{color:#665;line-height:1.3}
   .flecha.viva{color:#e8c46a}
+  sup{background:#e5533d;color:#fff;border-radius:9px;padding:0 5px;font-size:10px}
 </style>
 </head>
 <body>
@@ -54,7 +55,6 @@
   <div id="barra"></div>
   <div id="envoltura">
     <canvas id="lienzo"></canvas>
-    <div id="aviso"></div>
     <div id="zoom"><button data-a="zoom:1.3">+</button><button data-a="zoom:0.77">−</button><button data-a="centrar">🏰</button></div>
     <div id="tiempo"></div>
     <div id="fecha"></div>
@@ -64,7 +64,6 @@
     <div id="pestanas"></div>
   </div>
 </main>
-<div id="evento"></div>
 
 <script>
 // ============================ DATOS ============================
@@ -119,8 +118,7 @@ const efecto = c => { const m = S.cab[c]; return m.leal < 30 ? 0 : m.hab / 100; 
 const fecha = () => `Año ${Math.floor(S.dia/120)+1}, ${['primavera','verano','otoño','invierno'][Math.floor(S.dia/30)%4]}`;
 function herald(texto) {
   S.log.unshift(`${fecha()}: ${texto}`); S.log = S.log.slice(0,40);
-  const a = document.getElementById('aviso');
-  a.textContent = '📯 ' + texto; a.style.display = 'block'; avisoHasta = Date.now() + 4000;
+  S.nuevos = (S.nuevos||0) + 1;
 }
 
 // Camino más corto. "pasa" dice por qué casillas se puede cruzar.
@@ -171,9 +169,9 @@ function generarTierra() {
 }
 function nueva() {
   S = {dia:0, comida:150, madera:120, oro:100, saber:0, fama:60, cansancio:0, gob:'Monarquía', imp:'Normales', pol:'Respetar',
-       juzgados:0, inventos:[], log:[], marchas:[], obras:[], fin:'', evento:null, cab:{}, rel:[], z:[], rios:[], vista:[]};
+       semilla:1+azar(1e9), nuevos:0, juzgados:0, inventos:[], log:[], marchas:[], obras:[], fin:'', evento:null, cab:{}, rel:[], z:[], rios:[], vista:[]};
   Object.keys(CARGOS).forEach(c => S.cab[c] = persona());
-  for (let i=0;i<N*N;i++) S.z.push({i, nombre:uno(SIL_A)+uno(SIL_B), tipo:'Mar', cultura:azar(6), d:null, pob:20, leal:60, sol:3+azar(4), niv:1, cap:false, rep:null, integra:0});
+  for (let i=0;i<N*N;i++) S.z.push({i, nombre:uno(SIL_A)+uno(SIL_B), tipo:'Mar', cultura:azar(6), d:null, pob:20, leal:60, sol:3+azar(4), niv:1, cap:false, rep:null, integra:0, cuartel:0});
   let tierra = generarTierra(); while (tierra.length < 55) tierra = generarTierra();
   // Esquinas irregulares compartidas
   const p = [];
@@ -193,7 +191,7 @@ function nueva() {
     const lejos = i => Math.min(...caps.map(c => dist(c,i)));
     caps.push(tierra.filter(i => !caps.includes(i)).sort((a,b) => lejos(b)-lejos(a) || Math.random()-0.5)[0]);
   }
-  caps.forEach((i,d) => { Object.assign(S.z[i], {d, pob:40, leal:80, sol:d?14:20, cap:true, rep:persona()});
+  caps.forEach((i,d) => { Object.assign(S.z[i], {d, cuartel:1, pob:40, leal:80, sol:d?14:20, cap:true, rep:persona()});
     S.rel[d] = {afecto:50, tregua:0, trato:false, alianza:false, tributo:false, boda:false, conocido:d===0}; });
   S.z[caps[0]].tipo = 'Valle';
   sel = caps[0]; chispas = [];
@@ -276,7 +274,8 @@ const metaLealtad = z => 70 + GOBIERNOS[S.gob].leal + IMPUESTOS[S.imp].leal + S.
   + POLITICAS[S.pol].leal*(z.cap?0:1) - S.cansancio - (z.integra>0?25:0) - (S.comida<=0?35:0);
 
 function dia() {
-  if (S.fin || S.evento) return;
+  if (S.fin) return;
+  if (S.evento && S.dia > S.evento.vence) { datosEvento()[2][1](); S.evento = null; }
   S.dia++;
   const r = produccion(); for (const k in r) S[k] = Math.max(0, S[k] + r[k]);
   const hambre = S.comida <= 0;
@@ -284,6 +283,7 @@ function dia() {
   S.obras.filter(o => o.t >= o.dur).forEach(o => {
     const z = S.z[o.i]; if (z.d !== 0) return;
     if (o.tipo === 'nivel') { z.niv++; herald(`${z.nombre} ahora es ${['','aldea','pueblo','ciudad'][z.niv]}.`); }
+    else if (o.tipo === 'cuartel') { z.cuartel = (z.cuartel||0)+1; herald(`Cuartel nivel ${z.cuartel} listo en ${z.nombre}.`); }
     else { z.sol += 10; herald(`Llegaron 10 soldados a ${z.nombre}.`); }
   });
   S.obras = S.obras.filter(o => o.t < o.dur);
@@ -303,10 +303,12 @@ function dia() {
     }
     if (z.cap && z.leal < 8) S.fin = 'Tu pueblo te derrocó.';
   });
+  // Los cuarteles entrenan 1 soldado cada 10 días por nivel
+  if (S.dia % 10 === 0 && !hambre) zonas(0).forEach(z => { for (let k=0;k<(z.cuartel||0);k++) if (z.pob>12 && z.sol<20*z.cuartel) { z.sol++; z.pob--; } });
   S.cansancio = Math.max(0, S.cansancio - 0.15);
   if (S.dia % 6 === 0) rivales();
   if (S.dia % 40 === 0) Object.entries(S.cab).forEach(([c,m]) => { m.leal = lim(m.leal + azar(15) - 9 + (S.oro > 50 ? 2 : -4), 0, 100); if (m.leal<30 && m.leal>20) herald(`Tu ${c} ${m.nombre} está descontento.`); });
-  if (S.dia % 45 === 0 && zonas(0).length) S.evento = {tipo:azar(5), i:uno(zonas(0)).i};
+  if (S.dia % 45 === 0 && !S.evento && zonas(0).length) { S.evento = {tipo:azar(5), i:uno(zonas(0)).i, vence:S.dia+40}; herald('Hay un asunto que espera tu decisión.'); }
   const mias = zonas(0);
   if (!mias.some(z => z.cap)) S.fin = S.fin || 'Perdiste tu capital.';
   if (mias.length >= 30 && mias.reduce((a,z)=>a+z.leal,0)/mias.length >= 60) S.fin = '🏆 ¡Ganaste! Un gran reino en paz.';
@@ -347,6 +349,7 @@ function accion(a, arg) {
   if (a === 'colonizar') { if (z.d===null && camino && !viajaA(z.i) && paga({comida:40,madera:30})) marchar(camino.ruta, 0, 'colonos', 0); }
   if (z.d === 0) {
     if (a === 'mejorar' && z.niv<3 && !S.obras.some(o=>o.i===z.i&&o.tipo==='nivel') && paga(z.niv===1?{madera:60,oro:30}:{madera:150,oro:100})) S.obras.push({i:z.i,tipo:'nivel',t:0,dur:z.niv*20});
+    if (a === 'cuartel' && (z.cuartel||0)<3 && !S.obras.some(o=>o.i===z.i&&o.tipo==='cuartel') && paga({madera:40*((z.cuartel||0)+1),oro:20*((z.cuartel||0)+1)})) S.obras.push({i:z.i,tipo:'cuartel',t:0,dur:15*((z.cuartel||0)+1)});
     if (a === 'reclutar' && z.pob>=15 && paga({comida:20,oro:10})) { z.pob-=8; S.obras.push({i:z.i,tipo:'sold',t:0,dur:10}); }
     if (a === 'reforzar') { const o = zonas(0).filter(x=>x.i!==z.i && x.sol>=4).sort((a,b)=>dist(a.i,z.i)-dist(b.i,z.i))[0];
       const r = o && ruta(o.i, z.i, x => !agua(x)); if (r) { const n=Math.floor(o.sol/2); o.sol-=n; marchar(r, n, 'refuerzo', 0); } }
@@ -381,124 +384,192 @@ function accion(a, arg) {
 // ============================ DIBUJO DEL MAPA ============================
 const lienzo = document.getElementById('lienzo'), ctx = lienzo.getContext('2d');
 const cam = {x:600, y:600, z:0.8};
-const centro = z => [z.esquinas.reduce((s,p)=>s+p[0],0)/4, z.esquinas.reduce((s,p)=>s+p[1],0)/4];
+const M = N * L;                                   // tamaño del mundo
+const centro = z => [z.i%N*L+50, Math.floor(z.i/N)*L+50];
 function centrar() { const c = S.z.find(z=>z.d===0&&z.cap) || S.z[sel]; [cam.x,cam.y] = centro(c); cam.z = 0.85; }
-function forma(pts, color) { ctx.fillStyle=color; ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p)); ctx.closePath(); ctx.fill(); }
+
+// ---------- Ruido: hace naturales las costas y el relieve ----------
+function azarFijo(x,y) { let h = Math.imul(x,374761393) ^ Math.imul(y,668265263) ^ S.semilla; h = Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967295; }
+function ruido(x,y) { const a=Math.floor(x), b=Math.floor(y), u=x-a, v=y-b, s=u*u*(3-2*u), t=v*v*(3-2*v);
+  const p=azarFijo(a,b), q=azarFijo(a+1,b), r=azarFijo(a,b+1), w=azarFijo(a+1,b+1); return p+(q-p)*s+(r-p)*t+(p-q-r+w)*s*t; }
+const fractal = (x,y) => ruido(x,y)*0.55 + ruido(x*2.1,y*2.1)*0.27 + ruido(x*4.3,y*4.3)*0.12 + ruido(x*9,y*9)*0.06;
+// Deforma las coordenadas para que las zonas no se vean cuadradas
+const deformar = (x,y) => [x + (fractal(x/70,y/70)-0.5)*75, y + (fractal(x/70+40,y/70+40)-0.5)*75];
+function zonaEn(x,y) { const [a,b]=deformar(x,y); if (a<0||b<0||a>=M||b>=M) return null; return S.z[Math.floor(b/L)*N+Math.floor(a/L)]; }
+
+const COLOR_TIERRA = {Valle:[104,138,62], Pradera:[132,150,70], Bosque:[62,104,52], Sierra:[120,112,92], Desierto:[196,168,108]};
+const ALTURA = {Valle:0.10, Pradera:0.14, Bosque:0.2, Sierra:0.85, Desierto:0.12};
+const RES = 400;                                   // resolución de fronteras
+let terreno = null, mapaZonas = null, firmaTerreno = '', capaReino = null, firmaReino = '', capaNiebla = null, firmaNiebla = '';
+const nuevoLienzo = (w,h) => { const c=document.createElement('canvas'); c.width=w; c.height=h; return c; };
+
+// El terreno se pinta una sola vez por partida, pixel por pixel
+function crearTerreno() {
+  const T = M, alto = new Float32Array(T*T), tierra = new Float32Array(T*T), color = new Float32Array(T*T*3);
+  const info = (cx,cy) => { const z = (cx>=0&&cy>=0&&cx<N&&cy<N) ? S.z[cy*N+cx] : null;
+    return !z||agua(z) ? {t:0, lago:z&&z.tipo==='Lago'} : {t:1, c:COLOR_TIERRA[z.tipo], h:ALTURA[z.tipo]}; };
+  const celdas = []; for (let y=-1;y<=N;y++) for (let x=-1;x<=N;x++) celdas.push(info(x,y));
+  for (let y=0;y<T;y++) for (let x=0;x<T;x++) {
+    const i=y*T+x, [a,b]=deformar(x,y), gx=a/L-0.5, gy=b/L-0.5, cx=Math.floor(gx), cy=Math.floor(gy);
+    let u=gx-cx, v=gy-cy; u=u*u*(3-2*u); v=v*v*(3-2*v);
+    let t=0, h=0, r=0, g=0, bl=0;
+    for (let k=0;k<4;k++) { const dx=k&1, dy=k>>1, peso=(dx?u:1-u)*(dy?v:1-v);
+      const c = celdas[lim(cy+dy+1,0,N+1)*(N+2)+lim(cx+dx+1,0,N+1)]; if (!c.t) continue;
+      t+=peso; h+=c.h*peso; r+=c.c[0]*peso; g+=c.c[1]*peso; bl+=c.c[2]*peso; }
+    tierra[i]=t;
+    if (t>0) { h/=t; color[i*3]=r/t; color[i*3+1]=g/t; color[i*3+2]=bl/t; }
+    const costa = lim((t-0.5)*4,0,1);
+    alto[i] = costa * (0.08 + h*(0.25 + Math.pow(1-Math.abs(fractal(x/55,y/55)*2-1),2)*1.1) + fractal(x/18,y/18)*0.07);
+  }
+  const c = nuevoLienzo(T,T), g = c.getContext('2d'), img = g.createImageData(T,T), d = img.data;
+  for (let y=0;y<T;y++) for (let x=0;x<T;x++) {
+    const i=y*T+x, t=tierra[i], grano=ruido(x/3,y/3)-0.5; let r,gg,b;
+    if (t<0.5) {                                     // agua: más clara cerca de la orilla
+      const p = Math.pow(lim(t*2,0,1),2), ola = (fractal(x/40,y/25)-0.5)*14;
+      r=20+p*56+ola; gg=62+p*102+ola; b=92+p*74+ola;
+      if (t>0.465) { r+=70; gg+=60; b+=55; }         // espuma
+    } else {
+      const sombra = lim(1 + ((alto[i]-alto[i>T+1?i-T-1:i]))*11, 0.55, 1.45);
+      r=color[i*3]; gg=color[i*3+1]; b=color[i*3+2];
+      const var1 = (fractal(x/30+9,y/30+9)-0.5)*46; r+=var1*0.6; gg+=var1; b+=var1*0.4;
+      if (alto[i]>0.55) { const p=lim((alto[i]-0.55)*3,0,1); r+=(128-r)*p; gg+=(120-gg)*p; b+=(110-b)*p; }   // roca
+      if (alto[i]>0.92) { const p=lim((alto[i]-0.92)*5,0,1); r+=(238-r)*p; gg+=(242-gg)*p; b+=(245-b)*p; }   // nieve
+      if (t<0.56) { const p=(0.56-t)/0.06; r+=(208-r)*p; gg+=(190-gg)*p; b+=(138-b)*p; }                      // playa
+      r*=sombra; gg*=sombra; b*=sombra;
+    }
+    d[i*4]=r+grano*12; d[i*4+1]=gg+grano*12; d[i*4+2]=b+grano*10; d[i*4+3]=255;
+  }
+  g.putImageData(img,0,0);
+  // Ríos suaves
+  g.lineCap=g.lineJoin='round';
+  S.rios.forEach(rio => { const pts = rio.map(i => { const [x,y]=centro(S.z[i]); return [x+(azarFijo(i,7)-0.5)*44, y+(azarFijo(i,9)-0.5)*44]; });
+    for (let k=1;k<pts.length;k++) { const a=pts[k-1], b=pts[k], m=[(a[0]+b[0])/2+(azarFijo(k,rio[0])-0.5)*55, (a[1]+b[1])/2+(azarFijo(rio[0],k)-0.5)*55];
+      [['#b9a877aa',5],['#3f86a3',2]].forEach(([col,extra]) => { g.strokeStyle=col; g.lineWidth=k*0.9+extra; g.beginPath(); g.moveTo(...a); g.quadraticCurveTo(m[0],m[1],b[0],b[1]); g.stroke(); }); } });
+  // Árboles, uno por uno, con su sombra
+  for (let y=4;y<T;y+=9) for (let x=4;x<T;x+=9) {
+    const px=x+(azarFijo(x,y)-0.5)*9, py=y+(azarFijo(y,x)-0.5)*9, i=Math.floor(lim(py,0,T-1))*T+Math.floor(lim(px,0,T-1));
+    const z = zonaEn(px,py); if (!z || tierra[i]<0.62 || alto[i]>0.6) continue;
+    const prob = z.tipo==='Bosque'?0.85 : z.tipo==='Sierra'?0.18 : z.tipo==='Desierto'?0.012 : 0.05;
+    if (azarFijo(x+99,y+7)>prob) continue;
+    const rr=3+azarFijo(x,y+5)*2.6;
+    const bola=(a,b,r,col)=>{ g.fillStyle=col; g.beginPath(); g.arc(a,b,r,0,7); g.fill(); };
+    bola(px+3,py+3,rr,'#0000004d'); bola(px,py,rr,z.tipo==='Desierto'?'#687a3a':'#2c5530'); bola(px-1.2,py-1.4,rr*0.55,'#5a8a48');
+  }
+  terreno = c;
+  mapaZonas = new Int16Array(RES*RES).fill(-1);
+  for (let y=0;y<RES;y++) for (let x=0;x<RES;x++) { const wx=(x+0.5)*M/RES, wy=(y+0.5)*M/RES, z=zonaEn(wx,wy);
+    if (z && tierra[Math.floor(wy)*T+Math.floor(wx)]>=0.5 && !agua(z)) mapaZonas[y*RES+x]=z.i; }
+}
+
+// Color de cada reino y fronteras: solo se recalcula cuando cambia algo
+const rgb = h => [1,3,5].map(k => parseInt(h.slice(k,k+2),16));
+function crearReinos() {
+  const c = capaReino || nuevoLienzo(RES,RES), g=c.getContext('2d'), img=g.createImageData(RES,RES), d=img.data;
+  const dueno = p => { const i=mapaZonas[p]; return i<0||!S.vista[i] ? null : S.z[i].d; };
+  for (let y=1;y<RES-2;y++) for (let x=1;x<RES-2;x++) {
+    const p=y*RES+x, yo=dueno(p), elegida = mapaZonas[p]===sel;
+    let color=null, a=0;
+    if (yo!==null) { color=rgb(COLORES[yo]); a=46; if (dueno(p+2)!==yo||dueno(p-1)!==yo||dueno(p+2*RES)!==yo||dueno(p-RES)!==yo) a=235; }
+    const orilla = [p+2,p-1,p+2*RES,p-RES].some(q => (mapaZonas[q]===sel) !== elegida);
+    if (orilla && elegida) { color=[255,255,255]; a=230; }
+    if (color) { d[p*4]=color[0]; d[p*4+1]=color[1]; d[p*4+2]=color[2]; d[p*4+3]=a; }
+  }
+  g.putImageData(img,0,0); capaReino=c;
+}
+function crearNiebla() {
+  const R=96, c = capaNiebla || nuevoLienzo(R,R), g=c.getContext('2d'), img=g.createImageData(R,R), d=img.data;
+  for (let y=0;y<R;y++) for (let x=0;x<R;x++) { const z=zonaEn((x+0.5)*M/R,(y+0.5)*M/R), p=(y*R+x)*4, n=fractal(x/9,y/9)*34;
+    d[p]=22+n; d[p+1]=27+n; d[p+2]=34+n; d[p+3]= z && S.vista[z.i] ? 0 : 242; }
+  g.putImageData(img,0,0); capaNiebla=c;
+}
+
+// ---------- Figuras ----------
+function poli(pts,color) { ctx.fillStyle=color; ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p)); ctx.closePath(); ctx.fill(); }
 function rect(x,y,w,h,color) { ctx.fillStyle=color; ctx.fillRect(x,y,w,h); }
 function circulo(x,y,r,color) { ctx.fillStyle=color; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); }
-function linea(pts, color, ancho) { ctx.strokeStyle=color; ctx.lineWidth=ancho; ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p)); ctx.stroke(); }
-function texto(t,x,y,tam,color='#fff') { ctx.font=`bold ${tam}px system-ui`; ctx.textAlign='center'; ctx.lineWidth=3; ctx.strokeStyle='#000b'; ctx.strokeText(t,x,y); ctx.fillStyle=color; ctx.fillText(t,x,y); }
-// Bordes ondulados compartidos por las dos zonas vecinas
-function borde(a,b) {
-  const al = a[0]>b[0] || (a[0]===b[0] && a[1]>b[1]), [p,q] = al?[b,a]:[a,b], dx=q[0]-p[0], dy=q[1]-p[1], n=Math.hypot(dx,dy)||1;
-  const pts = [0.2,0.4,0.6,0.8].map(f => { const r = Math.sin((p[0]+q[0])*12.9+(p[1]+q[1])*7.7+f*23)*9; return [p[0]+dx*f-dy/n*r, p[1]+dy*f+dx/n*r]; });
-  return al ? pts.reverse() : pts;
+function texto(t,x,y,tam,color='#fff') { ctx.font=`600 ${tam}px system-ui`; ctx.textAlign='center'; ctx.lineWidth=3; ctx.strokeStyle='#000a'; ctx.strokeText(t,x,y); ctx.fillStyle=color; ctx.fillText(t,x,y); }
+// Edificio con dos caras, techo a dos aguas y sombra
+function casa(x,y,w,h,techo='#9a4f35') {
+  poli([[x-w/2,y],[x+w/2,y],[x+w/2+h,y+h*0.45],[x-w/2+h,y+h*0.45]],'#00000045');
+  rect(x-w/2,y-h,w,h,'#d9c7a3'); rect(x+w*0.12,y-h,w*0.38,h,'#b3a07e');
+  poli([[x-w/2-2,y-h],[x-w*0.18,y-h-w*0.45],[x+w*0.12,y-h]],'#c8b490');
+  poli([[x-w*0.18,y-h-w*0.45],[x+w*0.32,y-h-w*0.45],[x+w/2+2,y-h],[x+w*0.12,y-h]],techo);
+  rect(x-w*0.26,y-h*0.55,w*0.16,h*0.55,'#4a3322');
 }
-const contornos = new WeakMap();
-function contorno(z) { if (!contornos.has(z)) contornos.set(z, z.esquinas.flatMap((p,i)=>[p, ...borde(p, z.esquinas[(i+1)%4])])); return contornos.get(z); }
-function trazar(pts) { ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p)); ctx.closePath(); }
-// Lado k de la zona (0 arriba, 1 derecha, 2 abajo, 3 izquierda) y su vecina
-const ladoVecino = (z,k) => [z.i-N, z.i%N<N-1?z.i+1:-1, z.i+N, z.i%N?z.i-1:-1][k];
-const lado = (z,k) => { const a=z.esquinas[k], b=z.esquinas[(k+1)%4]; return [a, ...borde(a,b), b]; };
-
-function arbol(x,y,v) { rect(x-1.5,y,3,7,'#5b3a21'); circulo(x+v,y-6,9,'#2f6b33'); circulo(x-3+v,y-9,5,'#4c9448'); }
-function monte(x,y,s) { forma([[x-s,y+s*0.6],[x,y-s],[x+s,y+s*0.6]],'#77705f'); forma([[x,y-s],[x+s,y+s*0.6],[x+s*0.2,y+s*0.6]],'#5c5649'); forma([[x-s*0.3,y-s*0.5],[x,y-s],[x+s*0.3,y-s*0.5],[x,y-s*0.6]],'#fff'); }
-function paisaje(z,x,y,t) {
-  const v = Math.sin(t/700+z.i)*1.2, mio = z.d!==null;
-  if (z.tipo==='Bosque') (mio?[[-34,-22],[32,-24],[36,18],[-36,16]]:[[-34,-22],[32,-24],[36,18],[-36,16],[-10,-8],[14,4],[0,-30],[-20,24],[18,26]]).forEach(([a,b])=>arbol(x+a,y+b,v));
-  if (z.tipo==='Sierra') (mio?[[-30,-18,18],[30,-22,16]]:[[-22,0,24],[18,-10,28],[30,18,16]]).forEach(([a,b,s])=>monte(x+a,y+b,s));
-  if (z.tipo==='Valle') for (let f=0;f<3;f++) for (let k=0;k<6;k++) rect(x-40+k*7+v,y+18+f*7,2,5,f%2?'#f1d65c':'#d9b93a');
-  if (z.tipo==='Pradera') [[-28,-20],[26,12],[-6,28]].forEach(([a,b],k)=>{ circulo(x+a+v*3,y+b,5,'#fff'); circulo(x+a+4+v*3,y+b-3,2.5,'#444'); if(k===0) arbol(x+30,y-24,v); });
-  if (z.tipo==='Desierto') { [[24,-10],[-30,8]].forEach(([a,b])=>{ rect(x+a,y+b-16,5,22,'#3f7d3a'); rect(x+a-6,y+b-10,6,4,'#3f7d3a'); rect(x+a+5,y+b-5,6,4,'#3f7d3a'); }); }
-}
-function casa(x,y,w,h,techo) { rect(x-w/2,y-h,w,h,'#f6e8cb'); rect(x,y-h,w/2,h,'#e0cda8'); forma([[x-w/2-3,y-h],[x,y-h-w*0.6],[x+w/2+3,y-h]],techo); rect(x-2,y-6,4,6,'#5b3a21'); }
+function torre(x,y,color) { poli([[x-6,y],[x+6,y],[x+20,y+7],[x+8,y+7]],'#00000045'); rect(x-6,y-26,8,26,'#cfc8ba'); rect(x+2,y-26,4,26,'#9d968a'); poli([[x-8,y-26],[x,y-40],[x+8,y-26]],color); }
 function poblado(z,x,y,t) {
   const col = COLORES[z.d];
-  ctx.fillStyle='#0004'; ctx.beginPath(); ctx.ellipse(x+3,y+11,z.niv*12+6,8,0,0,7); ctx.fill();
-  if (z.niv===1) { casa(x-6,y+8,18,11,col); casa(x+12,y+11,12,8,col); }
-  if (z.niv===2) { casa(x-15,y+8,17,13,col); casa(x+13,y+10,19,11,col); casa(x,y-3,14,11,col); casa(x,y+14,12,8,col); }
-  if (z.niv===3) { rect(x-22,y-10,44,21,'#cbc5b9'); [-25,16].forEach(a=>{ rect(x+a,y-26,9,37,'#e2ddd2'); forma([[x+a-2,y-26],[x+a+4,y-40],[x+a+11,y-26]],col); }); for(let a=-14;a<14;a+=8) rect(x+a,y-15,5,5,'#cbc5b9'); rect(x-6,y-1,12,12,'#4a3525'); casa(x+30,y+14,13,9,col); casa(x-32,y+14,13,9,col); }
-  for (let k=0;k<3;k++) { const f=(t/1100+k/3+z.i*0.37)%1; circulo(x+6+Math.sin(f*6)*3, y-10-f*26, 2+f*3, `rgba(240,240,240,${0.55*(1-f)})`); }
-  for (let k=0;k<Math.min(z.niv+1,3);k++) { const px=x+Math.sin(t/(1300+k*300)+z.i+k*2)*30, py=y+15+k*4; circulo(px,py,2.5,'#f1c9a0'); rect(px-2,py+2,4,5,col); }
-  if (z.cap) { rect(x+30,y-34,2,34,'#333'); const o=Math.sin(t/220)*3; forma([[x+32,y-34],[x+50,y-29+o],[x+32,y-23]],col); texto('👑',x,y-40,16); }
-  if (S.obras.some(o=>o.i===z.i&&o.tipo==='nivel')) { rect(x-34,y-26,3,36,'#a9773d'); rect(x-34,y-26,18,3,'#a9773d'); rect(x-34,y-10,18,3,'#a9773d'); texto('🔨',x-24+Math.sin(t/130)*5,y-30,16); }
-  if (z.d===0 && z.leal<35) texto('✊ protesta',x,y-32+Math.sin(t/150)*3,12,'#ff8a7a');
+  ctx.fillStyle='#a48a5c66'; ctx.beginPath(); ctx.ellipse(x,y+4,18+z.niv*9,11+z.niv*4,0,0,7); ctx.fill();
+  if (z.niv===1) { casa(x-8,y+4,13,8); casa(x+9,y+9,11,7); }
+  if (z.niv===2) { casa(x-15,y+2,13,9); casa(x+4,y-4,14,10); casa(x-4,y+13,12,8); casa(x+17,y+10,13,9); }
+  if (z.niv===3) { rect(x-27,y-2,50,9,'#b9b2a3'); casa(x-10,y-5,15,11,'#7d3f2c'); casa(x+8,y-1,16,12); torre(x-26,y+6,col); torre(x+25,y+6,col); casa(x-6,y+17,12,8); casa(x+12,y+18,12,8); }
+  // Cuartel: una tienda por nivel
+  for (let k=0;k<(z.cuartel||0);k++) { const a=x-34+k*12, b=y+22; poli([[a-6,b],[a,b-11],[a+7,b]],'#d8cfb4'); poli([[a,b-11],[a+7,b],[a+1,b]],'#a99f86'); }
+  const f=(t/1800+z.i*0.37)%1; circulo(x+4+f*7, y-16-f*20, 2+f*3, `rgba(225,225,225,${0.3*(1-f)})`);
+  const o=Math.sin(t/300+z.i)*2, px=x+(z.niv===3?36:26); rect(px,y-30,1.5,30,'#2d241b'); poli([[px+1,y-30],[px+17,y-27+o],[px+1,y-20]],col);
+  if (z.cap) texto('♛',x,y-36,17,'#ffd86b');
+  if (S.obras.some(o=>o.i===z.i&&o.tipo!=='sold')) { ctx.strokeStyle='#c99a58'; ctx.lineWidth=2; ctx.strokeRect(x-32,y-22,14,28); ctx.strokeRect(x-32,y-8,14,1); texto('🔨',x-25,y-26+Math.sin(t/150)*2,12); }
+  if (z.d===0 && z.leal<35) texto('✊',x+18,y-30+Math.sin(t/180)*2,15);
 }
-function soldado(x,y,color,paso) { circulo(x,y-9,3.5,'#f1c9a0'); rect(x-3.5,y-13,7,3,'#888'); rect(x-3,y-6,6,8,color); rect(x-3,y+2,2,4+paso,'#222'); rect(x+1,y+2,2,4-paso,'#222'); rect(x+5,y-15,1.5,19,'#eee'); }
+function soldado(x,y,color,paso) {
+  ctx.fillStyle='#00000045'; ctx.beginPath(); ctx.ellipse(x+3,y+6,5,2,0,0,7); ctx.fill();
+  rect(x-2.5,y,2,6+paso,'#2a221c'); rect(x+1,y,2,6-paso,'#2a221c'); rect(x-3,y-7,7,8,color); circulo(x+0.5,y-10,3,'#d9a878'); rect(x-2.5,y-14,6,3,'#8d939a');
+  rect(x+5,y-17,1,20,'#c9b48a'); poli([[x+4,y-17],[x+5.5,y-22],[x+7,y-17]],'#dfe4e8'); circulo(x-3,y-3,3,'#7a5530');
+}
 function barco(x,y,color,t,izq) {
-  const o = Math.sin(t/300+x/40)*2; ctx.save(); ctx.translate(x,y+o); ctx.rotate(Math.sin(t/400+y/30)*0.07); if (izq) ctx.scale(-1,1);
-  forma([[-22,2],[22,2],[14,13],[-14,13]],'#7a4a24'); rect(-1,-28,3,30,'#4a2d17'); forma([[3,-27],[20,-8],[3,-4]],'#fff'); forma([[-3,-22],[-17,-6],[-3,-4]],color); forma([[1,-28],[12,-32],[1,-35]],color);
-  ctx.restore(); linea([[x-32,y+15],[x-20,y+13+o]],'#ffffffaa',2);
+  const o=Math.sin(t/450)*1.5; ctx.save(); ctx.translate(x,y+o); ctx.rotate(Math.sin(t/600)*0.04); if (izq) ctx.scale(-1,1);
+  for (let k=1;k<=3;k++) { ctx.strokeStyle=`rgba(255,255,255,${0.35/k})`; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(-20-k*9,8-k*3); ctx.lineTo(-18,10); ctx.lineTo(-20-k*9,12+k*3); ctx.stroke(); }
+  ctx.fillStyle='#5d3a1f'; ctx.beginPath(); ctx.moveTo(-20,3); ctx.quadraticCurveTo(0,18,24,1); ctx.lineTo(16,11); ctx.quadraticCurveTo(0,17,-16,11); ctx.closePath(); ctx.fill();
+  rect(-1,-28,2,34,'#3b2616'); ctx.fillStyle='#efe6d0'; ctx.beginPath(); ctx.moveTo(1,-26); ctx.quadraticCurveTo(22,-16,1,-3); ctx.fill(); rect(-1,-31,10,4,color); ctx.restore();
 }
-// Punto y dirección de un viaje
 function posicion(m) {
   const f = lim((m.t+S.resto)/m.dur,0,1)*(m.ruta.length-1), k = Math.min(Math.floor(f), m.ruta.length-2);
-  const a = centro(S.z[m.ruta[k]]), b = centro(S.z[m.ruta[k+1]]), u = f-k;
-  const tipo = S.z[m.ruta[u<0.5?k:k+1]].tipo;
-  return {x:a[0]+(b[0]-a[0])*u, y:a[1]+(b[1]-a[1])*u, mar:tipo==='Mar', izq:b[0]<a[0]};
+  const a = centro(S.z[m.ruta[k]]), b = centro(S.z[m.ruta[k+1]]), u = f-k, x=a[0]+(b[0]-a[0])*u, y=a[1]+(b[1]-a[1])*u, z=zonaEn(x,y);
+  return {x, y, mar:!z||z.tipo==='Mar', izq:b[0]<a[0]};
 }
 
 function dibujar(t) {
-  const W = lienzo.clientWidth, H = lienzo.clientHeight, dpr = window.devicePixelRatio||1;
+  const W = lienzo.clientWidth, H = lienzo.clientHeight, dpr = Math.min(window.devicePixelRatio||1, 2);
   if (lienzo.width !== Math.round(W*dpr) || lienzo.height !== Math.round(H*dpr)) { lienzo.width=Math.round(W*dpr); lienzo.height=Math.round(H*dpr); }
-  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.fillStyle='#1b557b'; ctx.fillRect(0,0,W,H);
+  if (firmaTerreno !== String(S.semilla)) { crearTerreno(); firmaTerreno=String(S.semilla); firmaReino=firmaNiebla=''; }
+  const fr = S.z.map(z=>(z.d??'-')+(S.vista[z.i]?'v':'')).join('')+':'+sel; if (fr!==firmaReino) { crearReinos(); firmaReino=fr; }
+  const fn = S.z.map(z=>S.vista[z.i]?1:0).join(''); if (fn!==firmaNiebla) { crearNiebla(); firmaNiebla=fn; }
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.fillStyle='#143e5c'; ctx.fillRect(0,0,W,H);
   ctx.translate(W/2,H/2); ctx.scale(cam.z,cam.z); ctx.translate(-cam.x,-cam.y); ctx.lineJoin='round'; ctx.lineCap='round';
-  const cerca = (x,y,m=130) => Math.abs(x-cam.x)<W/cam.z/2+m && Math.abs(y-cam.y)<H/cam.z/2+m;
-  const visibles = S.z.filter(z => cerca(...centro(z)));
-  const invierno = Math.floor(S.dia/30)%4===3;
-  // 1. Agua
-  visibles.filter(agua).forEach(z => { trazar(contorno(z)); ctx.fillStyle=TERRENOS[z.tipo].color; ctx.fill(); ctx.strokeStyle=TERRENOS[z.tipo].color; ctx.lineWidth=3; ctx.stroke();
-    const [x,y]=centro(z); for (let k=0;k<3;k++) { const o=Math.sin(t/800+z.i+k*2)*9; ctx.strokeStyle='#ffffff38'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(x-28+k*27+o, y-26+k*24, 9, Math.PI*1.15, Math.PI*1.85); ctx.stroke(); }
-    const s=(t/1000+z.i*1.7)%11; if (s<0.8) { const py=y-Math.sin(s/0.8*Math.PI)*16; forma([[x+s*26-8,py],[x+s*26,py-5],[x+s*26+8,py],[x+s*26,py+4]],'#cfe9f5'); } });
-  // 2. Costas: espuma y arena
-  visibles.filter(z=>!agua(z)).forEach(z => { for (let k=0;k<4;k++) { const j=ladoVecino(z,k); if (j>=0 && agua(S.z[j])) { linea(lado(z,k),`rgba(255,255,255,${0.25+Math.sin(t/600+z.i)*0.12})`,22); linea(lado(z,k),'#ecd79b',12); } } });
-  // 3. Tierra continua (sin cuadrícula)
-  visibles.filter(z=>!agua(z)).forEach(z => { const c = TERRENOS[z.tipo].color; trazar(contorno(z)); ctx.fillStyle=c; ctx.fill(); ctx.strokeStyle=c; ctx.lineWidth=2.5; ctx.stroke();
-    const [x,y]=centro(z); for (let k=0;k<16;k++) circulo(x+Math.sin(z.i*7+k*2.4)*46, y+Math.cos(z.i*3+k*4.1)*46, 2+k%3, k%2?'#ffffff1a':'#0000001a');
-    if (invierno) { trazar(contorno(z)); ctx.fillStyle='#ffffff50'; ctx.fill(); } });
-  // 4. Ríos con corriente
-  S.rios.forEach(r => { const pts = r.map((i,k) => { const [x,y]=centro(S.z[i]); return k===r.length-1 ? (([a,b])=>[(a+x)/2,(b+y)/2])(centro(S.z[r[k-1]])) : [x-34+Math.sin(i*5)*8, y-6+Math.cos(i*3)*8]; });
-    linea(pts,'#ecd79b',15); linea(pts,'#3b93b8',10); ctx.setLineDash([6,18]); ctx.lineDashOffset=-t/45; linea(pts,'#d8f2ff',3); ctx.setLineDash([]); });
-  // 5. Territorios: color suave y frontera solo donde cambia el dueño
-  visibles.forEach(z => { if (z.d===null || !S.vista[z.i]) return; trazar(contorno(z)); ctx.fillStyle=COLORES[z.d]+'38'; ctx.fill();
-    for (let k=0;k<4;k++) { const j=ladoVecino(z,k); if (S.z[j] && S.z[j].d===z.d) continue; linea(lado(z,k),'#0009',7); linea(lado(z,k),COLORES[z.d],4); } });
-  ctx.setLineDash([3,9]); visibles.forEach(z => { if (z.d===null) return; [ladoVecino(z,1), z.i+N].forEach(j => { if (S.z[j]?.d!==z.d || !S.vista[z.i]) return; const a=centro(z), b=centro(S.z[j]); linea([[a[0],a[1]+16],[b[0],b[1]+16]],'#8a6a45',5); }); }); ctx.setLineDash([]);
-  // 6. Paisaje, pueblos y nombres
-  visibles.forEach(z => { if (agua(z) || !S.vista[z.i]) return; const [x,y]=centro(z); paisaje(z,x,y,t); if (z.d!==null) poblado(z,x,y,t);
-    if (cam.z>0.55 && (z.d!==null || z.i===sel)) { texto(z.nombre,x,y+40,12); texto('⚔️'+Math.round(z.sol),x,y+53,11,'#ffe9a8'); } });
-  // 7. Niebla sobre lo desconocido
-  visibles.forEach(z => { if (S.vista[z.i]) return; trazar(contorno(z)); ctx.fillStyle='#3a3630'; ctx.fill(); ctx.strokeStyle='#3a3630'; ctx.lineWidth=5; ctx.stroke(); });
-  visibles.forEach(z => { if (S.vista[z.i]) return; const [x,y]=centro(z), o=Math.sin(t/1600+z.i)*9;
-    circulo(x-22+o,y-6,26,'#5a544a88'); circulo(x+14+o,y+8,32,'#4c473f99'); circulo(x+28-o,y-20,20,'#6a635688'); if ((z.i*7)%9===0) texto('?',x,y+8,24,'#b8ac94'); });
-  // 8. Selección
-  const s = S.z[sel]; ctx.setLineDash([10,8]); ctx.lineDashOffset=-t/50; trazar(contorno(s)); ctx.strokeStyle='#fff'; ctx.lineWidth=4; ctx.stroke(); ctx.setLineDash([]);
-  // 9. Alianzas, comercio y barcos pesqueros
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(terreno,0,0);
+  if (Math.floor(S.dia/30)%4===3) rect(0,0,M,M,'#dce8f51f');
+  const cerca = (x,y) => Math.abs(x-cam.x)<W/cam.z/2+130 && Math.abs(y-cam.y)<H/cam.z/2+130;
+  // Brillo del agua
+  S.z.forEach(z => { if (!agua(z)) return; const [x,y]=centro(z); if (!cerca(x,y)) return;
+    for (let k=0;k<2;k++) { const f=(t/3200+azarFijo(z.i,k))%1, px=x-30+k*48, py=y-25+k*44; ctx.strokeStyle=`rgba(210,238,250,${Math.sin(f*Math.PI)*0.3})`; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(px+f*14,py); ctx.quadraticCurveTo(px+f*14+8,py-3,px+f*14+16,py); ctx.stroke(); } });
+  ctx.drawImage(capaReino,0,0,M,M);
+  // Caminos entre tus zonas vecinas
+  ctx.strokeStyle='#c2a67399'; ctx.lineWidth=3;
+  zonas(0).forEach(z => [z.i%N<N-1?z.i+1:-1, z.i+N].forEach(j => { if (S.z[j]?.d!==0) return; const a=centro(z), b=centro(S.z[j]); ctx.beginPath(); ctx.moveTo(a[0],a[1]+6); ctx.quadraticCurveTo((a[0]+b[0])/2+14,(a[1]+b[1])/2+14,b[0],b[1]+6); ctx.stroke(); }));
+  // Pueblos; los nombres solo de capitales, la zona elegida o con acercamiento
+  S.z.forEach(z => { if (z.d===null || !S.vista[z.i]) return; const [x,y]=centro(z); if (!cerca(x,y)) return; poblado(z,x,y,t);
+    if (z.cap || z.i===sel || cam.z>1.05) texto(`${z.nombre} · ${Math.round(z.sol)}`,x,y+40,12); });
+  ctx.drawImage(capaNiebla,0,0,M,M);
+  // Alianzas
   const mia = S.z.find(z=>z.d===0&&z.cap);
-  S.rel.forEach((p,d) => { const c = S.z.find(z=>z.d===d&&z.cap); if (!d||!c||!mia||!(p.trato||p.alianza)) return;
-    const a=centro(mia), b=centro(c); ctx.setLineDash([12,10]); ctx.lineDashOffset=-t/40; linea([a,b], p.alianza?'#ffd23f':'#ffffff77', p.alianza?4:2); ctx.setLineDash([]);
-    if (p.trato) { const f=(t/9000+d/5)%1, x=a[0]+(b[0]-a[0])*f, y=a[1]+(b[1]-a[1])*f; rect(x-9,y-8,18,10,'#8a5a30'); rect(x-6,y-13,12,5,'#e8c26a'); circulo(x-6,y+4,3.5,'#222'); circulo(x+6,y+4,3.5,'#222'); } });
-  visibles.forEach(z => { if (z.tipo!=='Mar' || !S.vista[z.i] || !vecinos(z.i).some(j=>S.z[j].d!==null)) return; if (z.i%3) return; const [x,y]=centro(z), o=Math.sin(t/3000+z.i)*28; barco(x+o,y,COLORES[S.z[vecinos(z.i).find(j=>S.z[j].d!==null)].d],t,Math.cos(t/3000+z.i)<0); });
-  // 10. Viajes: exploradores, colonos, ejércitos y barcos
+  S.rel.forEach((p,d) => { const c=S.z.find(z=>z.d===d&&z.cap); if (!d||!c||!mia||!p.alianza) return; ctx.setLineDash([10,10]); ctx.strokeStyle='#ffd86b99'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(...centro(mia)); ctx.lineTo(...centro(c)); ctx.stroke(); ctx.setLineDash([]); });
+  // Viajes
   S.marchas.forEach(m => {
-    if (m.d !== 0 && !m.ruta.some(i=>S.vista[i])) return;
-    const {x,y,mar,izq} = posicion(m), paso = Math.sin(t/90)*2;
-    ctx.setLineDash([4,10]); linea(m.ruta.map(i=>centro(S.z[i])), m.tipo==='ataque'?'#ff5a36':'#ffffff99', 3); ctx.setLineDash([]);
+    if (m.d!==0 && !m.ruta.some(i=>S.vista[i])) return;
+    const {x,y,mar,izq}=posicion(m), paso=Math.sin(t/110)*2;
+    ctx.setLineDash([3,9]); ctx.strokeStyle=m.tipo==='ataque'?'#ff6a4acc':'#ffffff66'; ctx.lineWidth=2.5; ctx.beginPath(); m.ruta.forEach((i,k)=>k?ctx.lineTo(...centro(S.z[i])):ctx.moveTo(...centro(S.z[i]))); ctx.stroke(); ctx.setLineDash([]);
     if (mar) barco(x,y,COLORES[m.d],t,izq);
-    else if (m.tipo==='explorador') { soldado(x,y,'#8a5a30',paso); forma([[x-9,y-12],[x,y-20],[x+9,y-12]],'#5b3a21'); circulo(x+10,y-2,6,'#ffd23f55'); circulo(x+10,y-2,2.5,'#ffd23f'); }
-    else if (m.tipo==='colonos') { rect(x-11,y-10,22,11,'#8a5a30'); forma([[x-11,y-10],[x-6,y-22],[x+6,y-22],[x+11,y-10]],'#fff'); circulo(x-7,y+3,4.5,'#222'); circulo(x+7,y+3,4.5,'#222'); }
-    else for (let k=0;k<lim(Math.ceil(m.n/4),1,9);k++) soldado(x-14+(k%3)*14, y-8+Math.floor(k/3)*15, COLORES[m.d], k%2?paso:-paso);
-    texto(m.tipo==='explorador'?'Explorador':m.tipo==='colonos'?'Colonos':'⚔️ '+m.n, x, y-38, 12);
+    else if (m.tipo==='explorador') soldado(x,y,'#8a5a30',paso);
+    else if (m.tipo==='colonos') { rect(x-11,y-7,22,8,'#6d4626'); ctx.fillStyle='#e8ddc0'; ctx.beginPath(); ctx.arc(x,y-7,10,Math.PI,0); ctx.fill(); circulo(x-7,y+3,4,'#2b2018'); circulo(x+7,y+3,4,'#2b2018'); }
+    else { const n=lim(Math.ceil(m.n/3),2,12); for (let k=0;k<n;k++) soldado(x-18+(k%4)*12+Math.floor(k/4)*3, y-10+Math.floor(k/4)*14, COLORES[m.d], (k%2?paso:-paso)); texto(m.n,x,y-30,12); }
   });
-  // 11. Batallas
+  // Batallas: choque de filas, flechas y polvo
   chispas = chispas.filter(c => c.hasta > Date.now());
   chispas.forEach(c => { if (!S.vista[c.i]) return; const [x,y]=centro(S.z[c.i]);
-    for (let k=0;k<4;k++) { const e=Math.sin(t/90+k*2)*8; soldado(x-34+e, y-20+k*13, '#d33', e/4); soldado(x+34-e, y-20+k*13, '#36c', -e/4); }
-    for (let k=0;k<14;k++) { const g=k*0.45+t/120, r=8+((t/5+k*11)%40); circulo(x+Math.cos(g)*r, y+Math.sin(g)*r, 3, k%2?'#ffd23f':'#ff5a36'); }
-    texto('💥',x,y+Math.sin(t/60)*5,30); });
-  // 12. Aves y nubes
-  for (let k=0;k<6;k++) { const x=((t/45+k*310)%(N*L+300))-150, y=(k*397)%(N*L)+Math.sin(t/500+k)*14, a=Math.sin(t/110+k)*5;
-    linea([[x-8,y-a],[x,y],[x+8,y-a]],'#222a',2); linea([[x+14,y+10-a],[x+22,y+10],[x+30,y+10-a]],'#222a',2); }
-  for (let k=0;k<7;k++) { const x=((t/90+k*260)%(N*L+400))-200, y=(k*317)%(N*L); ctx.fillStyle='#ffffff22'; ctx.beginPath(); ctx.arc(x,y,24,0,7); ctx.arc(x+26,y-10,30,0,7); ctx.arc(x+56,y,22,0,7); ctx.fill(); }
+    for (let k=0;k<5;k++) { const f=(t/600+k*0.21)%1; circulo(x-20+k*11,y+6-f*22,4+f*12,`rgba(180,160,125,${0.4*(1-f)})`); }
+    for (let k=0;k<4;k++) { const e=Math.max(0,Math.sin(t/140+k*1.7))*9; soldado(x-24+e,y-16+k*11,'#b83b30',e/5); soldado(x+24-e,y-16+k*11,'#355f9e',-e/5); }
+    for (let k=0;k<4;k++) { const f=(t/700+k/4)%1, a=x-44+f*88, b=y-10-Math.sin(f*Math.PI)*34+k*4; ctx.strokeStyle='#f1e6c8'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(a-6,b+(f<0.5?3:-3)); ctx.lineTo(a,b); ctx.stroke(); } });
 }
 
 // ============================ PANELES ============================
@@ -533,13 +604,14 @@ function panelZona() {
   let h = `<div class="t ${z.d===0&&z.leal<35?'mal':''}" style="border-top:4px solid ${z.d===null?'#888':COLORES[z.d]}">
     <b>${z.cap?'👑 ':''}${z.nombre}</b> · ${z.tipo}${conRio(z.i)?' con río':''}${costera(z)?' · costa':''}<br>
     ${z.d===null?'Tierra libre':REINOS[z.d]+' · '+['','🛖 Aldea','🏘️ Pueblo','🏰 Ciudad'][z.niv]} · Cultura ${CULTURAS[z.cultura]}<br>
-    👥 ${Math.round(z.pob)} · ⚔️ ${Math.round(z.sol)}${z.d===0?' · ❤️ '+Math.round(z.leal):''}
+    👥 ${Math.round(z.pob)} · ⚔️ ${Math.round(z.sol)}${z.d===0?' · ❤️ '+Math.round(z.leal):''}${z.d===0&&z.cuartel?` · ⛺ +${z.cuartel} soldado(s) cada 10 días`:''}
     ${z.d===0?`<br>🧑‍💼 Representante: <b>${z.rep.nombre}</b> (aplica las leyes del reino)${z.integra>0?`<br>⏳ Integrándose: ${z.integra} días`:''}`:''}</div>`;
-  S.obras.filter(o=>o.i===z.i).forEach(o => h += `<div class="t">🔨 ${o.tipo==='nivel'?'Construyendo':'Entrenando'}: faltan ${o.dur-o.t} días</div>`);
+  S.obras.filter(o=>o.i===z.i).forEach(o => h += `<div class="t">🔨 ${o.tipo==='sold'?'Entrenando':'Construyendo'}: faltan ${o.dur-o.t} días</div>`);
   if (z.d === 0) {
     const obra = S.obras.some(o=>o.i===z.i&&o.tipo==='nivel');
     h += seccion('🏗️ Construcción', tarjeta('mejorar','🔨',z.niv===1?'Hacer pueblo':z.niv===2?'Hacer ciudad':'Ciudad completa', z.niv===1?{madera:60,oro:30}:z.niv===2?{madera:150,oro:100}:{}, z.niv<3&&!obra, obra?'En obra':'Nivel máximo'));
-    h += seccion('⚔️ Ejército', tarjeta('reclutar','🛡️','Reclutar 10',{comida:20,oro:10}, z.pob>=15,'Falta gente') + tarjeta('reforzar','🚩','Traer refuerzos',{}, zonas(0).some(x=>x.i!==z.i&&x.sol>=4),'No hay tropas'));
+    const nc = z.cuartel||0, obraC = S.obras.some(o=>o.i===z.i&&o.tipo==='cuartel');
+    h += seccion('⚔️ Ejército', tarjeta('cuartel','⛺',nc?`Cuartel ${nc}/3`:'Construir cuartel', nc<3?{madera:40*(nc+1),oro:20*(nc+1)}:{}, nc<3&&!obraC, obraC?'En obra':'Completo') + tarjeta('reclutar','🛡️','Reclutar 10',{comida:20,oro:10}, z.pob>=15,'Falta gente') + tarjeta('reforzar','🚩','Traer refuerzos',{}, zonas(0).some(x=>x.i!==z.i&&x.sol>=4),'No hay tropas'));
     h += seccion('🧑‍💼 Representante', tarjeta('relevar','🔁','Cambiarlo',{oro:30},true,'+10 lealtad'));
   } else if (z.d === null) {
     h += seccion('🏕️ Expansión', tarjeta('colonizar',camino&&camino.barco?'⛵':'🛒',camino&&camino.barco?'Colonizar en barco':'Colonizar',{comida:40,madera:30}, !!camino&&!viajaA(z.i), viajaA(z.i)?'Ya van en camino':'Muy lejos de tu reino'));
@@ -575,7 +647,12 @@ function panelDiplomacia() {
       ${tarjeta('boda:'+d,'💍','Boda real',{oro:100},p.alianza&&!p.boda,p.boda?'Hecha':'Requiere alianza')}${tarjeta('tributo:'+d,'💰','Exigir tributo',{},!p.tributo,'Ya paga')}</div>`; }
   return h || '<div class="t">Aún no conoces otros reinos. 🧭 Manda exploradores.</div>';
 }
-const panelCronica = () => S.log.map(t=>`<div class="t">${t}</div>`).join('') + boton('nueva','Nueva partida');
+function panelCronica() {
+  S.nuevos = 0;
+  let h = '';
+  if (S.evento) { const [t,a,b] = datosEvento(); h += `<div class="t mal"><b>Decisión pendiente</b> (${S.evento.vence-S.dia} días)<br>${t}<div class="rejilla">${boton('decidir:1',a[0])}${boton('decidir:2',b[0])}</div></div>`; }
+  return h + S.log.map(t=>`<div class="t">${t}</div>`).join('') + boton('nueva','Nueva partida');
+}
 
 function paneles() {
   const r = produccion(), mias = zonas(0);
@@ -584,13 +661,9 @@ function paneles() {
   html('barra', c('🌽',S.comida,tasa(r.comida))+c('🪵',S.madera,tasa(r.madera))+c('🪙',S.oro,tasa(r.oro))+c('📜',S.saber,tasa(r.saber))
     +c('👥',mias.reduce((a,z)=>a+z.pob,0),'gente')+c('⚔️',mias.reduce((a,z)=>a+z.sol,0),'ejército')+c('🗺️',mias.length,'zonas de 30')+c('❤️',mias.reduce((a,z)=>a+z.leal,0)/(mias.length||1),'lealtad (60)'));
   html('tiempo', [[0,'⏸'],[1,'▶'],[3,'⏩']].map(([v,t])=>`<button data-a="vel:${v}" class="${velocidad===v?'on':''}">${t}</button>`).join(''));
-  html('pestanas', [['Zona','📍'],['Reino','👑'],['Diplomacia','🤝'],['Árbol','🌳'],['Crónica','📯']].map(([p,i])=>`<button data-a="tab:${p}" class="${pestana===p?'on':''}"><span class="i">${i}</span>${p}</button>`).join(''));
+  html('pestanas', [['Zona','📍'],['Reino','👑'],['Diplomacia','🤝'],['Árbol','🌳'],['Crónica','📯','Anuncios']].map(([p,i,n])=>`<button data-a="tab:${p}" class="${pestana===p?'on':''}"><span class="i">${i}${p==='Crónica'&&S.nuevos?`<sup>${Math.min(S.nuevos,9)}</sup>`:''}</span>${n||p}</button>`).join(''));
   html('panel', (S.fin?`<div class="t mal"><b>${S.fin}</b></div>`:'') + ({Zona:panelZona, Reino:panelReino, Diplomacia:panelDiplomacia, 'Árbol':panelArbol, 'Crónica':panelCronica}[pestana])());
   html('fecha', fecha());
-  const ev = $('evento');
-  if (S.evento) { const [t,a,b] = datosEvento(); ev.style.display='flex'; html('evento', `<div class="caja"><p><b>📯 Heraldo</b><br>${t}</p>${boton('decidir:1',a[0])}${boton('decidir:2',b[0])}</div>`); }
-  else { ev.style.display='none'; delete cache.evento; }
-  if (Date.now() > avisoHasta) $('aviso').style.display='none';
 }
 
 // ============================ CONTROLES ============================
@@ -617,18 +690,19 @@ lienzo.onpointercancel = e => dedos.delete(e.pointerId);
 lienzo.onpointerup = e => {
   dedos.delete(e.pointerId); if (movido>8 || dedos.size) return;
   const r = lienzo.getBoundingClientRect(), x=(e.clientX-r.left-r.width/2)/cam.z+cam.x, y=(e.clientY-r.top-r.height/2)/cam.z+cam.y;
-  const z = S.z.find(z => { let d=false; z.esquinas.forEach((p,i)=>{ const q=z.esquinas[(i+3)%4]; if ((p[1]>y)!==(q[1]>y) && x<(q[0]-p[0])*(y-p[1])/(q[1]-p[1])+p[0]) d=!d; }); return d; });
+  const z = zonaEn(x,y);
   if (z) { sel=z.i; pestana='Zona'; $('hoja').classList.remove('alta'); $('panel').scrollTop=0; paneles(); }
 };
 // ============================ ARRANQUE Y RELOJ ============================
 const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch(e) {} };
 try { S = JSON.parse(localStorage.getItem(CLAVE)); } catch(e) { S = null; }
+if (S) { S.semilla = S.semilla || 1+azar(1e9); S.nuevos = S.nuevos||0; S.z.forEach(z => z.cuartel = z.cuartel ?? (z.cap?1:0)); if (S.evento && !S.evento.vence) S.evento.vence = S.dia+40; }
 if (S) { sel = (S.z.find(z=>z.d===0&&z.cap)||S.z[0]).i; centrar(); } else nueva();
 let ultimo = 0, reloj = 0, refresco = 0;
 function ciclo(t) {
   const paso = Math.min((t-ultimo)/1000, 0.25); ultimo = t; reloj += paso*velocidad;
   while (reloj >= 1) { dia(); reloj--; if (S.dia%10===0) guardar(); }
-  S.resto = S.evento||S.fin ? 0 : reloj;
+  S.resto = S.fin ? 0 : reloj;
   dibujar(t);
   if (t-refresco > 500) { refresco = t; paneles(); }
   requestAnimationFrame(ciclo);
