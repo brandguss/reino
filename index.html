@@ -23,7 +23,7 @@
   #aviso{position:absolute;left:6px;right:54px;top:6px;background:#2a2016ee;border:1px solid #c9a24b;border-radius:10px;padding:8px;display:none;pointer-events:none}
   #hoja{height:36%;display:flex;flex-direction:column;background:#211b14;border-top:2px solid #c9a24b}
   #panel{flex:1;overflow-y:auto;padding:6px 8px 12px;line-height:1.45;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-  #pestanas{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:#16120d}
+  #pestanas{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:#16120d}
   button{background:linear-gradient(#5a4a33,#3d3122);color:#fff6e0;border:1px solid #8a7340;border-radius:10px;padding:8px 4px;font:inherit;touch-action:manipulation;cursor:pointer}
   button:active{transform:scale(.95);filter:brightness(1.4)}
   button:disabled{opacity:.45;filter:grayscale(.8)}
@@ -48,6 +48,26 @@
   .flecha{color:#665;line-height:1.3}
   .flecha.viva{color:#e8c46a}
   sup{background:#e5533d;color:#fff;border-radius:9px;padding:0 5px;font-size:10px}
+  #pestanas button{font-size:11px;padding:6px 0}
+  .avance{height:7px;background:#0008;border-radius:4px;margin-top:4px;overflow:hidden}
+  .avance i{display:block;height:100%;background:#7ddc5a;transition:width .5s linear}
+  #sala{position:fixed;inset:0;z-index:8;display:none;flex-direction:column;background:radial-gradient(circle at 50% 30%,#3d2b1a,#15100b 75%)}
+  #sala .cab{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;border-bottom:2px solid #c9a24b;font-size:15px}
+  #sala .cuerpo{flex:1;overflow:auto;padding:8px 10px calc(20px + env(safe-area-inset-bottom));max-width:600px;width:100%;margin:auto}
+  .cara{width:44px;height:44px;display:block;margin:auto;background:#0004;border-radius:50%}
+  .trono{text-align:center;color:#ffd86b}
+  .trono .cara{width:64px;height:64px;border:2px solid #ffd23f}
+  .mesa{display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:6px;margin:6px 0 10px}
+  .lado{display:flex;flex-direction:column;gap:6px}
+  .asiento small,.tres small{display:block;font-size:10px;color:#e5d3a8}
+  .asiento b,.tres b{display:block;font-size:11px}
+  .asiento.on small,.asiento.on b{color:#1c1408}
+  .asiento.mal{border-color:#e5533d;border-width:3px}
+  .tabla{background:repeating-linear-gradient(90deg,#6e431f 0 14px,#784a24 14px 16px);border:5px solid #4a2c13;border-radius:60px;box-shadow:0 10px 18px #000a,inset 0 0 22px #0008;display:flex;flex-direction:column;justify-content:space-around;align-items:center;font-size:30px}
+  .tres{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  #sala .arbol{display:grid;grid-template-columns:repeat(5,128px);gap:8px;overflow-x:auto;padding-bottom:10px;text-align:center}
+  .arbol button.hecho{background:linear-gradient(#e0b040,#a5761a);color:#1c1408;opacity:1;filter:none}
+  .arbol button.hecho small{color:#1c1408}
 </style>
 </head>
 <body>
@@ -64,6 +84,7 @@
     <div id="pestanas"></div>
   </div>
 </main>
+<div id="sala"></div>
 
 <script>
 // ============================ DATOS ============================
@@ -92,10 +113,18 @@ const POLITICAS = {Respetar:{ico:'🤲',leal:6,saber:1,dias:60,nota:'integra nor
 const CARGOS = {Vocero:'lealtad', General:'batallas', Tesorero:'oro', Sabio:'conocimiento', Diplomático:'relaciones', Juez:'evita disturbios'};
 // Árbol de habilidades: 3 ramas, cada una se desbloquea de arriba hacia abajo
 const ARBOL = [
-  {rama:'🌾 Economía', nodos:[['Riego','💧','+30% comida',60],['Aserraderos','🪚','+40% madera',130],['Moneda','🪙','+30% oro',240]]},
-  {rama:'⚔️ Guerra',   nodos:[['Acero','🗡️','+25% ataque',90],['Murallas','🧱','+40% defensa',170],['Estrategia','🎯','tropas veloces',280]]},
-  {rama:'🧭 Mundo',    nodos:[['Cartografía','🗺️','ves más lejos',40],['Navegación','⛵','barcos',110],['Escritura','✒️','+10 lealtad',220]]}
+  {rama:'🌾 Economía', nodos:[['Riego','💧','+30% comida',60,{comida:.3}],['Aserraderos','🪚','+40% madera',130,{madera:.4}],['Moneda','🪙','+30% oro',240,{oro:.3}],
+    ['Arado','🐂','+25% comida',340,{comida:.25}],['Gremios','🧰','+20% oro y madera',460,{oro:.2,madera:.2}],['Banca','🏦','+40% oro',620,{oro:.4}],['Abundancia','🌽','+30% de todo',850,{comida:.3,madera:.3,oro:.3}]]},
+  {rama:'⚔️ Guerra', nodos:[['Acero','🗡️','+25% ataque',90,{ataque:.25}],['Murallas','🧱','+40% defensa',170,{defensa:.4}],['Estrategia','🎯','marchas veloces',280,{marcha:.4,ataque:.15}],
+    ['Instrucción','🥋','entrenan al doble',360,{recluta:1}],['Caballería','🐎','marchas +50%',480,{marcha:.5,ataque:.1}],['Fortalezas','🏯','+50% defensa',640,{defensa:.5}],['Legiones','🦅','+15 tropa por cuartel',880,{tropa:15,ataque:.25}]]},
+  {rama:'🧭 Mundo', nodos:[['Cartografía','🗺️','ves más lejos',40,{vista:1}],['Navegación','⛵','barcos',110,{}],['Escritura','✒️','+10 lealtad',220,{leal:10}],
+    ['Brújula','🧭','marchas +25%',300,{marcha:.25}],['Astronomía','🔭','ves mucho más lejos',420,{vista:1,saber:.1}],['Imprenta','📰','+30% saber',580,{saber:.3}],['Universidad','🎓','+60% saber',800,{saber:.6}]]},
+  {rama:'🤝 Sociedad', nodos:[['Medicina','🌿','crece la gente',70,{pob:.5}],['Festivales','🎪','+6 lealtad',150,{leal:6}],['Leyes','⚖️','+8 lealtad',260,{leal:8}],
+    ['Embajadas','🕊️','mejoran relaciones',350,{afecto:.5}],['Hospitales','🏥','crece más gente',470,{pob:.7}],['Educación','📚','+25% saber',610,{saber:.25,leal:4}],['Edad dorada','✨','+15 lealtad',900,{leal:15,pob:.3}]]},
+  {rama:'🏗️ Obras', nodos:[['Herramientas','🔨','obras +25% veloces',50,{obra:.25}],['Canteras','⛏️','+15% oro',120,{oro:.15}],['Grúas','🏗️','obras +35% veloces',230,{obra:.35}],
+    ['Caminos','🛤️','marchas +20%',320,{marcha:.2}],['Arquitectura','🏛️','+6 lealtad, +defensa',440,{leal:6,defensa:.15}],['Ingeniería','⚙️','obras +50% veloces',600,{obra:.5}],['Maravillas','🗿','+10 lealtad, +saber',950,{leal:10,saber:.3}]]}
 ];
+const bonus = k => ARBOL.reduce((t,r)=>t+r.nodos.reduce((a,n)=>a+(S.inventos.includes(n[0])?(n[4][k]||0):0),0),0);
 const GENTE = ['Inés','Aldo','Bruna','Ciro','Dalia','Elías','Frida','Gael','Hilda','Iván','Jade','Lucio','Mara','Nilo','Olga','Teo'];
 const SIL_A = ['Rob','Pin','Val','Mon','Rib','For','Prad','Col','Alm','Tor','Cast','Luz','Bel','Sal'];
 const SIL_B = ['edal','ar','verde','era','ín','osa','ina','enar','illo','ora','ante','uela'];
@@ -218,7 +247,7 @@ function caminoExplorador(destino) {
 // ============================ VIAJES ============================
 // tipo: ataque, colonos, refuerzo o explorador
 function marchar(camino, n, tipo, d) {
-  const veloz = d === 0 && tiene('Estrategia') ? 0.7 : 1;
+  const veloz = d === 0 ? 1/(1+bonus('marcha')) : 1;
   S.marchas.push({ruta:camino, n, tipo, d, t:0, dur:Math.max(3, Math.round((camino.length-1) * (tipo==='explorador'?3:6) * veloz))});
 }
 const viajaA = (i, tipo) => S.marchas.some(m => m.d === 0 && m.ruta[m.ruta.length-1] === i && (!tipo || m.tipo === tipo));
@@ -229,10 +258,10 @@ function anexar(z, d, lealtad) {
 }
 function llegar(m) {
   const z = S.z[m.ruta[m.ruta.length-1]];
-  if (m.tipo === 'explorador') { revelar(z.i, tiene('Cartografía')?2:1); herald(`El explorador llegó a ${agua(z)?'alta mar':z.nombre}.`); return; }
+  if (m.tipo === 'explorador') { revelar(z.i, 1+bonus('vista')); herald(`El explorador llegó a ${agua(z)?'alta mar':z.nombre}.`); return; }
   if (m.tipo === 'colonos') {
-    if (z.d === null) { anexar(z, m.d, 75); Object.assign(z, {pob:20, sol:2, integra:0, cultura:S.z[m.ruta[0]].cultura});
-      if (m.d===0) herald(`Se fundó ${z.nombre}. La representa ${z.rep.nombre}.`); }
+    if (z.d === null) { anexar(z, m.d, 75); Object.assign(z, {pob:20, sol:2, integra:0, cultura:S.z[m.ruta[0]].cultura}); if (m.d===0) S.obras.push({i:z.i,tipo:'fundar',t:0,dur:Math.round(14/(1+bonus('obra')))});
+      if (m.d===0) herald(`Los colonos llegan a ${z.nombre}. La representa ${z.rep.nombre}.`); }
     return;
   }
   if (z.d === m.d) { z.sol += m.n; return; }
@@ -240,8 +269,8 @@ function llegar(m) {
   chispas.push({i:z.i, hasta:Date.now()+3000});
   let ataque = m.n * (0.8 + Math.random()*0.5);
   let defensa = z.sol * TERRENOS[z.tipo].d * (0.8 + Math.random()*0.5);
-  if (m.d === 0) ataque *= GOBIERNOS[S.gob].guerra * (1 + efecto('General')*0.4) * (tiene('Acero')?1.25:1) * (tiene('Estrategia')?1.15:1);
-  if (z.d === 0) defensa *= (1 + efecto('General')*0.3) * (tiene('Murallas')?1.4:1);
+  if (m.d === 0) ataque *= GOBIERNOS[S.gob].guerra * (1 + efecto('General')*0.4) * (1+bonus('ataque'));
+  if (z.d === 0) defensa *= (1 + efecto('General')*0.3) * (1+bonus('defensa'));
   const antes = z.d, eraCapital = z.cap;
   if (ataque > defensa) {
     anexar(z, m.d, m.d?55:40); z.sol = Math.max(2, Math.round(m.n*0.65));
@@ -260,17 +289,17 @@ function produccion() {
   const g = GOBIERNOS[S.gob], r = {comida:0, madera:0, oro:0, saber:0};
   zonas(0).forEach(z => {
     const t = TERRENOS[z.tipo], k = lim(z.pob/40,0.3,1.8) * z.niv * (0.4 + z.leal/170);
-    r.comida += (t.f + (conRio(z.i)?1.5:0) + (costera(z)?1:0))*0.25*k*(tiene('Riego')?1.3:1) - z.pob*0.008 - z.sol*0.015;
-    r.madera += t.m*0.12*k*(tiene('Aserraderos')?1.4:1);
-    r.oro    += t.o*0.09*k*g.oro*IMPUESTOS[S.imp].oro*(1+efecto('Tesorero')*0.5)*(tiene('Moneda')?1.3:1);
-    r.saber  += 0.05*z.niv*g.saber*POLITICAS[S.pol].saber*(1+efecto('Sabio'));
+    r.comida += (t.f + (conRio(z.i)?1.5:0) + (costera(z)?1:0))*0.25*k*(1+bonus('comida')) - z.pob*0.008 - z.sol*0.015;
+    r.madera += t.m*0.12*k*(1+bonus('madera'));
+    r.oro    += t.o*0.09*k*g.oro*IMPUESTOS[S.imp].oro*(1+efecto('Tesorero')*0.5)*(1+bonus('oro'));
+    r.saber  += 0.05*z.niv*g.saber*POLITICAS[S.pol].saber*(1+efecto('Sabio'))*(1+bonus('saber'));
   });
   r.oro -= S.juzgados * 0.15;
   S.rel.forEach((p,d) => { if (!d || !zonas(d).length) return; if (p.trato) r.oro += 0.5; if (p.tributo) { r.comida += 0.4; r.oro += 0.4; } });
   return r;
 }
 // Lealtad a la que tiende cada zona según las leyes del reino
-const metaLealtad = z => 70 + GOBIERNOS[S.gob].leal + IMPUESTOS[S.imp].leal + S.juzgados*5 + efecto('Vocero')*15 + (tiene('Escritura')?10:0)
+const metaLealtad = z => 70 + GOBIERNOS[S.gob].leal + IMPUESTOS[S.imp].leal + S.juzgados*5 + efecto('Vocero')*15 + bonus('leal')
   + POLITICAS[S.pol].leal*(z.cap?0:1) - S.cansancio - (z.integra>0?25:0) - (S.comida<=0?35:0);
 
 function dia() {
@@ -283,6 +312,7 @@ function dia() {
   S.obras.filter(o => o.t >= o.dur).forEach(o => {
     const z = S.z[o.i]; if (z.d !== 0) return;
     if (o.tipo === 'nivel') { z.niv++; herald(`${z.nombre} ahora es ${['','aldea','pueblo','ciudad'][z.niv]}.`); }
+    else if (o.tipo === 'fundar') herald(`${z.nombre} quedó fundada.`);
     else if (o.tipo === 'cuartel') { z.cuartel = (z.cuartel||0)+1; herald(`Cuartel nivel ${z.cuartel} listo en ${z.nombre}.`); }
     else { z.sol += 10; herald(`Llegaron 10 soldados a ${z.nombre}.`); }
   });
@@ -291,12 +321,12 @@ function dia() {
   const llegan = S.marchas.filter(m => m.t >= m.dur); S.marchas = S.marchas.filter(m => m.t < m.dur);
   llegan.forEach(llegar);
   // Los exploradores revelan el camino conforme avanzan
-  S.marchas.filter(m => m.tipo==='explorador').forEach(m => revelar(m.ruta[Math.floor(m.t/m.dur*(m.ruta.length-1))], tiene('Cartografía')?2:1));
+  S.marchas.filter(m => m.tipo==='explorador').forEach(m => revelar(m.ruta[Math.floor(m.t/m.dur*(m.ruta.length-1))], 1+bonus('vista')));
 
   zonas(0).forEach(z => {
     if (z.integra > 0) z.integra--;
     z.leal = lim(z.leal + lim(metaLealtad(z) - z.leal, -0.8, 0.4), 0, 100);
-    z.pob = lim(z.pob + (hambre ? -0.3 : z.leal > 50 ? 0.15 : 0), 5, 60*z.niv);
+    z.pob = lim(z.pob + (hambre ? -0.3 : z.leal > 50 ? 0.15*(1+bonus('pob')) : 0), 5, 60*z.niv);
     if (z.leal < 30 && Math.random() < 0.03*(1 - efecto('Juez')*0.6)) {
       if (z.leal < 20 && !z.cap) { z.d = null; z.rep = null; z.leal = 60; herald(`¡Rebelión! ${z.nombre} se independiza.`); }
       else herald(`Protestas en ${z.nombre}: ${z.rep.nombre} pide ayuda.`);
@@ -304,7 +334,7 @@ function dia() {
     if (z.cap && z.leal < 8) S.fin = 'Tu pueblo te derrocó.';
   });
   // Los cuarteles entrenan 1 soldado cada 10 días por nivel
-  if (S.dia % 10 === 0 && !hambre) zonas(0).forEach(z => { for (let k=0;k<(z.cuartel||0);k++) if (z.pob>12 && z.sol<20*z.cuartel) { z.sol++; z.pob--; } });
+  if (S.dia % 10 === 0 && !hambre) zonas(0).forEach(z => { for (let k=0;k<(z.cuartel||0);k++) if (z.pob>12 && z.sol<(20+bonus('tropa'))*z.cuartel) { z.sol++; z.pob--; } });
   S.cansancio = Math.max(0, S.cansancio - 0.15);
   if (S.dia % 6 === 0) rivales();
   if (S.dia % 40 === 0) Object.entries(S.cab).forEach(([c,m]) => { m.leal = lim(m.leal + azar(15) - 9 + (S.oro > 50 ? 2 : -4), 0, 100); if (m.leal<30 && m.leal>20) herald(`Tu ${c} ${m.nombre} está descontento.`); });
@@ -318,7 +348,7 @@ function rivales() {
   for (let d=1; d<6; d++) {
     const suyas = zonas(d), p = S.rel[d]; if (!suyas.length) continue;
     if (p.tregua > 0) p.tregua = Math.max(0, p.tregua - 6);
-    p.afecto = lim(p.afecto + (p.trato?0.6:0) + efecto('Diplomático')*0.2 - (S.fama<40?1:0) - (zonas(0).length>18?0.5:0), 0, 100);
+    p.afecto = lim(p.afecto + bonus('afecto') + (p.trato?0.6:0) + efecto('Diplomático')*0.2 - (S.fama<40?1:0) - (zonas(0).length>18?0.5:0), 0, 100);
     const z = uno(suyas); if (z.sol < 28) z.sol += 1 + azar(3);
     if (z.niv < 3 && Math.random() < 0.015) z.niv++;
     const borde = suyas.flatMap(s => vecinos(s.i).map(j => [s, S.z[j]])).filter(([,v]) => !agua(v));
@@ -348,9 +378,9 @@ function accion(a, arg) {
   if (a === 'explorar') { const r = caminoExplorador(z.i); if (r && !viajaA(z.i,'explorador') && paga({comida:15,oro:10})) { marchar(r, 1, 'explorador', 0); herald('Sale un explorador.'); } }
   if (a === 'colonizar') { if (z.d===null && camino && !viajaA(z.i) && paga({comida:40,madera:30})) marchar(camino.ruta, 0, 'colonos', 0); }
   if (z.d === 0) {
-    if (a === 'mejorar' && z.niv<3 && !S.obras.some(o=>o.i===z.i&&o.tipo==='nivel') && paga(z.niv===1?{madera:60,oro:30}:{madera:150,oro:100})) S.obras.push({i:z.i,tipo:'nivel',t:0,dur:z.niv*20});
-    if (a === 'cuartel' && (z.cuartel||0)<3 && !S.obras.some(o=>o.i===z.i&&o.tipo==='cuartel') && paga({madera:40*((z.cuartel||0)+1),oro:20*((z.cuartel||0)+1)})) S.obras.push({i:z.i,tipo:'cuartel',t:0,dur:15*((z.cuartel||0)+1)});
-    if (a === 'reclutar' && z.pob>=15 && paga({comida:20,oro:10})) { z.pob-=8; S.obras.push({i:z.i,tipo:'sold',t:0,dur:10}); }
+    if (a === 'mejorar' && z.niv<3 && !S.obras.some(o=>o.i===z.i&&o.tipo==='nivel') && paga(z.niv===1?{madera:60,oro:30}:{madera:150,oro:100})) S.obras.push({i:z.i,tipo:'nivel',t:0,dur:Math.round(z.niv*25/(1+bonus('obra')))});
+    if (a === 'cuartel' && (z.cuartel||0)<3 && !S.obras.some(o=>o.i===z.i&&o.tipo==='cuartel') && paga({madera:40*((z.cuartel||0)+1),oro:20*((z.cuartel||0)+1)})) S.obras.push({i:z.i,tipo:'cuartel',t:0,dur:Math.round(15*((z.cuartel||0)+1)/(1+bonus('obra')))});
+    if (a === 'reclutar' && z.pob>=15 && paga({comida:20,oro:10})) { z.pob-=8; S.obras.push({i:z.i,tipo:'sold',t:0,dur:Math.max(4,Math.round(14/(1+bonus('recluta'))))}); }
     if (a === 'reforzar') { const o = zonas(0).filter(x=>x.i!==z.i && x.sol>=4).sort((a,b)=>dist(a.i,z.i)-dist(b.i,z.i))[0];
       const r = o && ruta(o.i, z.i, x => !agua(x)); if (r) { const n=Math.floor(o.sol/2); o.sol-=n; marchar(r, n, 'refuerzo', 0); } }
     if (a === 'relevar' && paga({oro:30})) { z.rep = persona(); z.leal = lim(z.leal+10,0,100); herald(`${z.rep.nombre} es la nueva voz de ${z.nombre}.`); }
@@ -508,7 +538,6 @@ function poblado(z,x,y,t) {
   const f=(t/1800+z.i*0.37)%1; circulo(x+4+f*7, y-16-f*20, 2+f*3, `rgba(225,225,225,${0.3*(1-f)})`);
   const o=Math.sin(t/300+z.i)*2, px=x+(z.niv===3?36:26); rect(px,y-30,1.5,30,'#2d241b'); poli([[px+1,y-30],[px+17,y-27+o],[px+1,y-20]],col);
   if (z.cap) texto('♛',x,y-36,17,'#ffd86b');
-  if (S.obras.some(o=>o.i===z.i&&o.tipo!=='sold')) { ctx.strokeStyle='#c99a58'; ctx.lineWidth=2; ctx.strokeRect(x-32,y-22,14,28); ctx.strokeRect(x-32,y-8,14,1); texto('🔨',x-25,y-26+Math.sin(t/150)*2,12); }
   if (z.d===0 && z.leal<35) texto('✊',x+18,y-30+Math.sin(t/180)*2,15);
 }
 function soldado(x,y,color,paso) {
@@ -548,8 +577,9 @@ function dibujar(t) {
   ctx.strokeStyle='#c2a67399'; ctx.lineWidth=3;
   zonas(0).forEach(z => [z.i%N<N-1?z.i+1:-1, z.i+N].forEach(j => { if (S.z[j]?.d!==0) return; const a=centro(z), b=centro(S.z[j]); ctx.beginPath(); ctx.moveTo(a[0],a[1]+6); ctx.quadraticCurveTo((a[0]+b[0])/2+14,(a[1]+b[1])/2+14,b[0],b[1]+6); ctx.stroke(); }));
   // Pueblos; los nombres solo de capitales, la zona elegida o con acercamiento
-  S.z.forEach(z => { if (z.d===null || !S.vista[z.i]) return; const [x,y]=centro(z); if (!cerca(x,y)) return; poblado(z,x,y,t);
+  S.z.forEach(z => { if (z.d===null || !S.vista[z.i]) return; const [x,y]=centro(z); if (!cerca(x,y)) return; if (!S.obras.some(o=>o.i===z.i&&o.tipo==='fundar')) poblado(z,x,y,t); instruccion(z,x,y,t);
     if (z.cap || z.i===sel || cam.z>1.05) texto(`${z.nombre} · ${Math.round(z.sol)}`,x,y+40,12); });
+  obrasAnim(t);
   ctx.drawImage(capaNiebla,0,0,M,M);
   // Alianzas
   const mia = S.z.find(z=>z.d===0&&z.cap);
@@ -570,6 +600,95 @@ function dibujar(t) {
     for (let k=0;k<5;k++) { const f=(t/600+k*0.21)%1; circulo(x-20+k*11,y+6-f*22,4+f*12,`rgba(180,160,125,${0.4*(1-f)})`); }
     for (let k=0;k<4;k++) { const e=Math.max(0,Math.sin(t/140+k*1.7))*9; soldado(x-24+e,y-16+k*11,'#b83b30',e/5); soldado(x+24-e,y-16+k*11,'#355f9e',-e/5); }
     for (let k=0;k<4;k++) { const f=(t/700+k/4)%1, a=x-44+f*88, b=y-10-Math.sin(f*Math.PI)*34+k*4; ctx.strokeStyle='#f1e6c8'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(a-6,b+(f<0.5?3:-3)); ctx.lineTo(a,b); ctx.stroke(); } });
+}
+
+// ============================ OBRAS ANIMADAS ============================
+// Obrero: martilla o carga madera
+function obrero(x,y,t,fase,carga) {
+  const paso = carga ? Math.sin(t/120+fase)*2 : 0;
+  rect(x-2,y,2,6+paso,'#2a221c'); rect(x+1,y,2,6-paso,'#2a221c'); rect(x-3,y-6,7,7,'#c87d2f'); circulo(x+0.5,y-9,3,'#d9a878'); rect(x-3,y-13,7,3,'#ffd23f');
+  if (carga) { rect(x-9,y-16,20,3.5,'#8a5a30'); return; }
+  const golpe = Math.abs(Math.sin(t/160+fase));
+  ctx.save(); ctx.translate(x+3,y-4); ctx.rotate(-1.6+golpe*1.7); rect(0,-1,10,2,'#6b4a2a'); rect(8,-4,4,8,'#9aa0a6'); ctx.restore();
+  if (golpe > 0.93) for (let k=0;k<3;k++) circulo(x+14+k*2,y-2-k*3,1.3,'#ffe28a');
+}
+function barra(x,y,p,etiqueta) {
+  rect(x-21,y,42,5,'#000b'); rect(x-20,y+1,40*p,3,'#7ddc5a');
+  texto(etiqueta,x,y-3,9);
+}
+function obrasAnim(t) {
+  S.obras.forEach(o => {
+    const z = S.z[o.i]; if (z.d!==0) return;
+    const [cx,cy] = centro(z);
+    const p = lim((o.t+S.resto)/o.dur,0,1), quedan = Math.max(1, Math.ceil((o.dur-o.t-S.resto)/(velocidad||1)));
+    if (o.tipo==='sold') {                         // reclutas entrenando contra un muñeco
+      const x=cx-4, y=cy+112; barra(x,y-30,p,`Entrenando ${quedan}s`); rect(x+18,y-12,3,20,'#6b4a2a'); rect(x+12,y-8,15,3,'#6b4a2a'); circulo(x+19.5,y-15,4,'#d8c27a');
+      for (let k=0;k<3;k++) { const e=Math.max(0,Math.sin(t/180+k*2))*6; soldado(x-14+e-k*5, y-6+k*9, COLORES[0], e/3); }
+    } else {                                       // edificio que sube poco a poco
+      const x = cx + (o.tipo==='cuartel'?-58:o.tipo==='fundar'?0:58), y = cy + (o.tipo==='fundar'?12:22);
+      ctx.fillStyle='#8c6f4a99'; ctx.beginPath(); ctx.ellipse(x,y+2,24,9,0,0,7); ctx.fill();
+      const h = 4+p*20; rect(x-13,y-h,26,h,'#d9c7a3'); for (let k=6;k<h;k+=6) rect(x-13,y-k,26,1,'#a08b66');
+      if (p>0.75) poli([[x-16,y-h],[x,y-h-12*(p-0.75)*4],[x+16,y-h]],'#9a4f35');
+      ctx.strokeStyle='#b98a4a'; ctx.lineWidth=1.8; ctx.strokeRect(x-17,y-28,34,28); ctx.beginPath(); ctx.moveTo(x-17,y-14); ctx.lineTo(x+17,y-14); ctx.moveTo(x-17,y); ctx.lineTo(x+17,y-28); ctx.stroke();
+      obrero(x-23,y-2,t,0); obrero(x+21,y-2,t,1.7);
+      const ida = (t/2600+o.i*0.3)%1, lado = ida<0.5 ? ida*2 : 2-ida*2;
+      obrero(x-46+lado*30, y+10, t, 0, true); obrero(x+2, y-h-1, t, 3);
+      barra(x, y-46, p, `${{nivel:'Obra',cuartel:'Cuartel',fundar:'Fundando'}[o.tipo]} ${quedan}s`);
+    }
+  });
+}
+// Soldados marchando junto a los cuarteles que siguen produciendo
+function instruccion(z,x,y,t) {
+  if (z.d!==0 || !z.cuartel || z.sol>=(20+bonus('tropa'))*z.cuartel) return;
+  const f=(t/3000+z.i*0.2)%1, lado=f<0.5?f*2:2-f*2;
+  for (let k=0;k<2;k++) soldado(x-42+lado*26+k*9, y+36, COLORES[0], Math.sin(t/110+k*3)*2);
+}
+
+// ============================ SALA DEL CONSEJO Y ÁRBOL ============================
+let sala = null, silla = 'Vocero';                  // sala abierta: null, 'consejo' o 'arbol'
+// Retrato sencillo generado a partir del nombre
+function retrato(nombre, cargo, corona) {
+  const h = [...(nombre+cargo)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0, 7);
+  const piel = ['#f1c9a0','#d9a878','#b97f52','#8d5a37'][h%4], pelo = ['#2b1c12','#6b4327','#c9a24b','#9a9a9a','#7d2e1c'][(h>>3)%5];
+  const ropa = {Vocero:'#2f8f6b',General:'#8f3535',Tesorero:'#a8842a',Sabio:'#4b4f9c',Diplomático:'#7a3f8c',Juez:'#3a3a44'}[cargo] || '#14906a';
+  return `<svg viewBox="0 0 60 60" class="cara"><path d="M8 60C10 40 50 40 52 60Z" fill="${ropa}"/><circle cx="30" cy="27" r="15" fill="${piel}"/>
+    <path d="M14 27C12 5 48 5 46 27C40 17 22 20 14 27Z" fill="${pelo}"/><circle cx="24" cy="29" r="2" fill="#222"/><circle cx="36" cy="29" r="2" fill="#222"/>
+    <path d="M25 36Q30 ${h%2?39:35} 35 36" stroke="#5a2d22" stroke-width="1.8" fill="none"/>${(h>>6)%3===0?`<path d="M19 34Q30 54 41 34Q30 42 19 34Z" fill="${pelo}"/>`:''}
+    ${corona?'<path d="M17 14L19 2L25 9L30 1L35 9L41 2L43 14Z" fill="#ffd23f"/>':''}</svg>`;
+}
+function consejoDe(cargo) {                          // lo que opina cada ministro
+  const mias = zonas(0), peor = [...mias].sort((a,b)=>a.leal-b.leal)[0], r = produccion();
+  return {
+    Vocero: peor ? (peor.leal<50 ? `En ${peor.nombre} hay malestar (lealtad ${Math.round(peor.leal)}). Baja impuestos o amplía juzgados.` : 'El pueblo está tranquilo, majestad.') : '',
+    General: mias.reduce((a,z)=>a+z.sol,0) < mias.length*10 ? 'Tenemos pocas tropas para tanto territorio. Faltan cuarteles.' : 'El ejército está listo para lo que ordene.',
+    Tesorero: r.oro<0.5 ? 'El oro entra muy lento. Las sierras y los desiertos dan más.' : `Entran ${r.oro.toFixed(1)} de oro por día.`,
+    Sabio: ARBOL.flatMap(x=>x.nodos).some(n=>!tiene(n[0]) && S.saber>=n[3]) ? 'Hay conocimiento suficiente para un avance. Mire el árbol.' : `Aprendemos ${r.saber.toFixed(1)} por día. Paciencia.`,
+    Diplomático: S.rel.some((p,d)=>d&&p.conocido&&p.afecto<40) ? 'Un vecino nos mira mal. Un regalo o una tregua ayudarían.' : 'Por ahora no tenemos enemigos declarados.',
+    Juez: S.juzgados<1 ? 'Sin juzgados el reino se rige a gritos. Construyamos uno.' : `Los juzgados (nivel ${S.juzgados}) mantienen el orden.`
+  }[cargo];
+}
+function candidatos(c) { S.cand = S.cand || {}; if (!S.cand[c]) S.cand[c] = [persona(), persona(), persona()]; return S.cand[c]; }
+const asiento = c => { const m=S.cab[c]; return `<button data-a="silla:${c}" class="asiento ${silla===c?'on':''} ${m.leal<30?'mal':''}">${retrato(m.nombre,c)}<b>${c}</b><small>${m.nombre}</small></button>`; };
+const cabecera = t => `<div class="cab"><b>${t}</b><button data-a="cerrar">✕ Volver al mapa</button></div>`;
+function vistaConsejo() {
+  const c = Object.keys(CARGOS), m = S.cab[silla];
+  return cabecera('🏛️ Sala del consejo') + `<div class="cuerpo">
+    <div class="trono">${retrato('Rey','',true)}<b>Su majestad</b></div>
+    <div class="mesa"><div class="lado">${c.slice(0,3).map(asiento).join('')}</div><div class="tabla"><span>🗺️</span><span>🕯️</span><span>📜</span></div><div class="lado">${c.slice(3).map(asiento).join('')}</div></div>
+    <div class="t ${m.leal<30?'mal':''}"><b>${m.nombre}, ${silla}</b> (${CARGOS[silla]})<br>Habilidad ${m.hab} · Lealtad ${m.leal}${m.leal<30?' · ⚠️ no está trabajando':''}<br><i>“${consejoDe(silla)}”</i></div>
+    <h3>Candidatos para ${silla} (nombrar: 50 🪙)</h3><div class="tres">${candidatos(silla).map((p,k)=>`<button data-a="nombrar:${k}" ${S.oro>=50?'':'disabled'}>${retrato(p.nombre,silla)}<b>${p.nombre}</b><small>Habilidad ${p.hab}<br>Lealtad ${p.leal}</small></button>`).join('')}</div></div>`;
+}
+function vistaArbol() {
+  return cabecera(`🌳 Árbol del conocimiento · ${Math.floor(S.saber)} 📜`) + `<div class="cuerpo"><p>Desliza a los lados. Cada rama avanza de arriba hacia abajo.</p><div class="arbol">` +
+    ARBOL.map(r => `<div><h3>${r.rama}</h3>` + r.nodos.map(([n,ico,desc,c],k) => {
+      const hecho=tiene(n), abierto=k===0||tiene(r.nodos[k-1][0]);
+      return (k?`<div class="flecha ${abierto?'viva':''}">▼</div>`:'') + boton('inventar:'+n, `<span class="i">${abierto?ico:'🔒'}</span>${n}<small>${desc}<br>${hecho?'✅ Listo':c+' 📜'}</small>`, !hecho&&abierto&&S.saber>=c, hecho?'hecho':abierto?'':'cerrado');
+    }).join('') + '</div>').join('') + '</div></div>';
+}
+function pintarSala() {
+  const el = document.getElementById('sala');
+  el.style.display = sala ? 'flex' : 'none';
+  if (sala) html('sala', sala==='consejo' ? vistaConsejo() : vistaArbol());
 }
 
 // ============================ PANELES ============================
@@ -606,7 +725,7 @@ function panelZona() {
     ${z.d===null?'Tierra libre':REINOS[z.d]+' · '+['','🛖 Aldea','🏘️ Pueblo','🏰 Ciudad'][z.niv]} · Cultura ${CULTURAS[z.cultura]}<br>
     👥 ${Math.round(z.pob)} · ⚔️ ${Math.round(z.sol)}${z.d===0?' · ❤️ '+Math.round(z.leal):''}${z.d===0&&z.cuartel?` · ⛺ +${z.cuartel} soldado(s) cada 10 días`:''}
     ${z.d===0?`<br>🧑‍💼 Representante: <b>${z.rep.nombre}</b> (aplica las leyes del reino)${z.integra>0?`<br>⏳ Integrándose: ${z.integra} días`:''}`:''}</div>`;
-  S.obras.filter(o=>o.i===z.i).forEach(o => h += `<div class="t">🔨 ${o.tipo==='sold'?'Entrenando':'Construyendo'}: faltan ${o.dur-o.t} días</div>`);
+  S.obras.filter(o=>o.i===z.i).forEach(o => h += `<div class="t">${{nivel:'🔨 Mejora',cuartel:'⛺ Cuartel',fundar:'🏕️ Fundación',sold:'🛡️ Entrenando'}[o.tipo]}: ${Math.ceil((o.dur-o.t)/(velocidad||1))} s<div class="avance"><i style="width:${Math.round(o.t/o.dur*100)}%"></i></div></div>`);
   if (z.d === 0) {
     const obra = S.obras.some(o=>o.i===z.i&&o.tipo==='nivel');
     h += seccion('🏗️ Construcción', tarjeta('mejorar','🔨',z.niv===1?'Hacer pueblo':z.niv===2?'Hacer ciudad':'Ciudad completa', z.niv===1?{madera:60,oro:30}:z.niv===2?{madera:150,oro:100}:{}, z.niv<3&&!obra, obra?'En obra':'Nivel máximo'));
@@ -627,16 +746,7 @@ function panelReino() {
   h += seccion('💰 Impuestos', Object.entries(IMPUESTOS).map(([n,v]) => tarjeta('impuesto:'+n,v.ico,n,{},true,v.nota,n===S.imp)).join(''));
   h += seccion('🎎 Culturas conquistadas', Object.entries(POLITICAS).map(([n,v]) => tarjeta('politica:'+n,v.ico,n,{},true,v.nota,n===S.pol)).join(''));
   h += seccion('⚖️ Justicia', tarjeta('juzgados','⚖️',`Juzgados ${S.juzgados}/3`, S.juzgados<3?{oro:60*(S.juzgados+1),madera:40}:{}, S.juzgados<3,'Completos'));
-  h += '<h3>🧑‍💼 Gabinete</h3>';
-  for (const c in CARGOS) { const m = S.cab[c]; h += `<div class="t fila ${m.leal<30?'mal':''}"><div><b>${c}</b>: ${m.nombre}<br><small>${CARGOS[c]} ${m.hab} · lealtad ${m.leal}${m.leal<30?' ⚠️':''}</small></div>${boton('cambiar:'+c,'Cambiar<br>50 🪙',S.oro>=50)}</div>`; }
   return h;
-}
-function panelArbol() {
-  return `<div class="t">📜 Conocimiento: <b>${Math.floor(S.saber)}</b>. Cada rama se abre de arriba hacia abajo.</div><div class="arbol">` +
-    ARBOL.map(r => `<div><h3>${r.rama}</h3>` + r.nodos.map(([n,ico,desc,c],k) => {
-      const hecho = tiene(n), abierto = k===0 || tiene(r.nodos[k-1][0]);
-      return (k?`<div class="flecha ${abierto?'viva':''}">▼</div>`:'') + boton('inventar:'+n, `<span class="i">${abierto?ico:'🔒'}</span>${n}<small>${desc}<br>${hecho?'✅ Listo':c+' 📜'}</small>`, !hecho&&abierto&&S.saber>=c, hecho?'on':abierto?'':'cerrado');
-    }).join('') + '</div>').join('') + '</div>';
 }
 function panelDiplomacia() {
   let h = '';
@@ -661,9 +771,10 @@ function paneles() {
   html('barra', c('🌽',S.comida,tasa(r.comida))+c('🪵',S.madera,tasa(r.madera))+c('🪙',S.oro,tasa(r.oro))+c('📜',S.saber,tasa(r.saber))
     +c('👥',mias.reduce((a,z)=>a+z.pob,0),'gente')+c('⚔️',mias.reduce((a,z)=>a+z.sol,0),'ejército')+c('🗺️',mias.length,'zonas de 30')+c('❤️',mias.reduce((a,z)=>a+z.leal,0)/(mias.length||1),'lealtad (60)'));
   html('tiempo', [[0,'⏸'],[1,'▶'],[3,'⏩']].map(([v,t])=>`<button data-a="vel:${v}" class="${velocidad===v?'on':''}">${t}</button>`).join(''));
-  html('pestanas', [['Zona','📍'],['Reino','👑'],['Diplomacia','🤝'],['Árbol','🌳'],['Crónica','📯','Anuncios']].map(([p,i,n])=>`<button data-a="tab:${p}" class="${pestana===p?'on':''}"><span class="i">${i}${p==='Crónica'&&S.nuevos?`<sup>${Math.min(S.nuevos,9)}</sup>`:''}</span>${n||p}</button>`).join(''));
-  html('panel', (S.fin?`<div class="t mal"><b>${S.fin}</b></div>`:'') + ({Zona:panelZona, Reino:panelReino, Diplomacia:panelDiplomacia, 'Árbol':panelArbol, 'Crónica':panelCronica}[pestana])());
+  html('pestanas', [['Zona','📍'],['Reino','👑'],['Consejo','🏛️'],['Árbol','🌳'],['Diplomacia','🤝','Pactos'],['Crónica','📯','Anuncios']].map(([p,i,n])=>`<button data-a="tab:${p}" class="${pestana===p?'on':''}"><span class="i">${i}${p==='Crónica'&&S.nuevos?`<sup>${Math.min(S.nuevos,9)}</sup>`:''}</span>${n||p}</button>`).join(''));
+  html('panel', (S.fin?`<div class="t mal"><b>${S.fin}</b></div>`:'') + ({Zona:panelZona, Reino:panelReino, Diplomacia:panelDiplomacia, 'Crónica':panelCronica}[pestana])());
   html('fecha', fecha());
+  pintarSala();
 }
 
 // ============================ CONTROLES ============================
@@ -673,6 +784,10 @@ document.addEventListener('click', e => {
   if (a==='zoom') cam.z = lim(cam.z*+arg, 0.3, 2.2);
   else if (a==='centrar') centrar();
   else if (a==='vel') velocidad = +arg;
+  else if (a==='tab' && (arg==='Consejo'||arg==='Árbol')) { sala = arg==='Consejo'?'consejo':'arbol'; pintarSala(); document.querySelector('#sala .cuerpo').scrollTop=0; }
+  else if (a==='cerrar') sala = null;
+  else if (a==='silla') silla = arg;
+  else if (a==='nombrar') { const c=candidatos(silla)[+arg]; if (c && paga({oro:50})) { S.cab[silla]=c; delete S.cand[silla]; herald(`Nuevo ${silla}: ${c.nombre}.`); } }
   else if (a==='tab') { pestana = arg; $('panel').scrollTop = 0; $('hoja').classList.toggle('alta', arg!=='Zona'); }
   else if (a==='nueva') { if (confirm('¿Borrar la partida actual?')) nueva(); }
   else if (a==='decidir') { if (S.evento) { datosEvento()[+arg][1](); S.evento = null; } }
@@ -700,7 +815,7 @@ if (S) { S.semilla = S.semilla || 1+azar(1e9); S.nuevos = S.nuevos||0; S.z.forEa
 if (S) { sel = (S.z.find(z=>z.d===0&&z.cap)||S.z[0]).i; centrar(); } else nueva();
 let ultimo = 0, reloj = 0, refresco = 0;
 function ciclo(t) {
-  const paso = Math.min((t-ultimo)/1000, 0.25); ultimo = t; reloj += paso*velocidad;
+  const paso = Math.min((t-ultimo)/1000, 0.25); ultimo = t; if (!sala) reloj += paso*velocidad;                 // en las salas el tiempo se detiene
   while (reloj >= 1) { dia(); reloj--; if (S.dia%10===0) guardar(); }
   S.resto = S.fin ? 0 : reloj;
   dibujar(t);
