@@ -51,6 +51,7 @@
   #pestanas button{font-size:11px;padding:6px 0}
   .avance{height:7px;background:#0008;border-radius:4px;margin-top:4px;overflow:hidden}
   .avance i{display:block;height:100%;background:#7ddc5a;transition:width .5s linear}
+  #sala.abierta ~ #flota{display:block}
   #sala{position:fixed;inset:0;z-index:8;display:none;flex-direction:column;background:radial-gradient(circle at 50% 30%,#3d2b1a,#15100b 75%)}
   #sala .cab{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;border-bottom:2px solid #c9a24b;font-size:15px}
   #sala .cuerpo{flex:1;overflow:auto;padding:8px 10px calc(20px + env(safe-area-inset-bottom));max-width:600px;width:100%;margin:auto}
@@ -68,6 +69,25 @@
   #sala .arbol{display:grid;grid-template-columns:repeat(5,128px);gap:8px;overflow-x:auto;padding-bottom:10px;text-align:center}
   .arbol button.hecho{background:linear-gradient(#e0b040,#a5761a);color:#1c1408;opacity:1;filter:none}
   .arbol button.hecho small{color:#1c1408}
+  /* --- v6: listas verticales, avisos y botón de tamaño --- */
+  .rejilla{grid-template-columns:1fr;gap:7px}
+  .rejilla button,.tres button,.ramas .nodo{display:grid;grid-template-columns:52px 1fr;column-gap:8px;align-items:center;justify-items:start;text-align:left;min-height:56px;padding:8px 10px;font-size:14px;width:100%}
+  .rejilla button .i,.tres button .cara,.ramas .nodo .i{grid-column:1;grid-row:1/span 3;justify-self:center;font-size:26px;margin:0}
+  .rejilla small{font-size:12px}
+  .tres{grid-template-columns:1fr;gap:7px}
+  .tres small{font-size:12px}
+  .ramas{display:flex;flex-direction:column;gap:8px}
+  .ramas .rama{display:flex;justify-content:space-between;width:100%;padding:13px 12px;font-size:15px;font-weight:700}
+  .ramas .rama.on small{color:#1c1408}
+  .ramas .nodo small{display:block;font-size:12px}
+  .ramas .nodo.hecho{background:linear-gradient(#e0b040,#a5761a);color:#1c1408}
+  button.no{opacity:.5;filter:grayscale(.7)}
+  #aviso{right:54px;z-index:5;animation:entra .25s ease-out}
+  @keyframes entra{from{transform:translateY(-12px);opacity:0}}
+  #hoja{height:42%;position:relative;transition:height .25s}
+  #hoja.alta{height:62%}
+  #alto{position:absolute;left:50%;transform:translateX(-50%);top:-15px;z-index:4;padding:3px 26px;border-radius:14px;font-size:12px}
+  #panel{padding-top:16px}
 </style>
 </head>
 <body>
@@ -78,8 +98,10 @@
     <div id="zoom"><button data-a="zoom:1.3">+</button><button data-a="zoom:0.77">−</button><button data-a="centrar">🏰</button></div>
     <div id="tiempo"></div>
     <div id="fecha"></div>
+    <div id="aviso"></div>
   </div>
   <div id="hoja">
+    <button id="alto" data-a="alto">▲▼</button>
     <div id="panel"></div>
     <div id="pestanas"></div>
   </div>
@@ -311,6 +333,7 @@ function dia() {
   S.obras.forEach(o => o.t++);
   S.obras.filter(o => o.t >= o.dur).forEach(o => {
     const z = S.z[o.i]; if (z.d !== 0) return;
+    fiestas.push({i:o.i, hasta:Date.now()+2600, texto:{nivel:'¡Obra lista!',cuartel:'¡Cuartel listo!',fundar:'¡Nuevo pueblo!',sold:'+10 soldados'}[o.tipo]});
     if (o.tipo === 'nivel') { z.niv++; herald(`${z.nombre} ahora es ${['','aldea','pueblo','ciudad'][z.niv]}.`); }
     else if (o.tipo === 'fundar') herald(`${z.nombre} quedó fundada.`);
     else if (o.tipo === 'cuartel') { z.cuartel = (z.cuartel||0)+1; herald(`Cuartel nivel ${z.cuartel} listo en ${z.nombre}.`); }
@@ -372,6 +395,13 @@ function datosEvento() {
 }
 
 // ============================ ACCIONES ============================
+function refuerzoPara(z) {                 // la zona propia más cercana que sí puede llegar
+  for (const o of zonas(0).filter(x=>x.i!==z.i && x.sol>=4).sort((a,b)=>dist(a.i,z.i)-dist(b.i,z.i))) {
+    const r = ruta(o.i, z.i, x => !agua(x)) || (tiene('Navegación') ? ruta(o.i, z.i, x => !agua(x) || x.tipo==='Mar') : null);
+    if (r) return {o, r};
+  }
+  return null;
+}
 function paga(costo) { for (const k in costo) if (S[k] < costo[k]) return false; for (const k in costo) S[k] -= costo[k]; return true; }
 function accion(a, arg) {
   const z = S.z[sel], p = z.d > 0 ? S.rel[z.d] : null, camino = agua(z) ? null : caminoDesde(0, z.i);
@@ -381,8 +411,7 @@ function accion(a, arg) {
     if (a === 'mejorar' && z.niv<3 && !S.obras.some(o=>o.i===z.i&&o.tipo==='nivel') && paga(z.niv===1?{madera:60,oro:30}:{madera:150,oro:100})) S.obras.push({i:z.i,tipo:'nivel',t:0,dur:Math.round(z.niv*25/(1+bonus('obra')))});
     if (a === 'cuartel' && (z.cuartel||0)<3 && !S.obras.some(o=>o.i===z.i&&o.tipo==='cuartel') && paga({madera:40*((z.cuartel||0)+1),oro:20*((z.cuartel||0)+1)})) S.obras.push({i:z.i,tipo:'cuartel',t:0,dur:Math.round(15*((z.cuartel||0)+1)/(1+bonus('obra')))});
     if (a === 'reclutar' && z.pob>=15 && paga({comida:20,oro:10})) { z.pob-=8; S.obras.push({i:z.i,tipo:'sold',t:0,dur:Math.max(4,Math.round(14/(1+bonus('recluta'))))}); }
-    if (a === 'reforzar') { const o = zonas(0).filter(x=>x.i!==z.i && x.sol>=4).sort((a,b)=>dist(a.i,z.i)-dist(b.i,z.i))[0];
-      const r = o && ruta(o.i, z.i, x => !agua(x)); if (r) { const n=Math.floor(o.sol/2); o.sol-=n; marchar(r, n, 'refuerzo', 0); } }
+    if (a === 'reforzar') { const f = refuerzoPara(z); if (f) { const n=Math.floor(f.o.sol/2); f.o.sol-=n; marchar(f.r, n, 'refuerzo', 0); herald(`${n} soldados salen de ${f.o.nombre} hacia ${z.nombre}.`); } }
     if (a === 'relevar' && paga({oro:30})) { z.rep = persona(); z.leal = lim(z.leal+10,0,100); herald(`${z.rep.nombre} es la nueva voz de ${z.nombre}.`); }
   }
   if (a === 'atacar' && p && camino && camino.de.sol >= 6 && paga({comida:30})) {
@@ -416,7 +445,7 @@ const lienzo = document.getElementById('lienzo'), ctx = lienzo.getContext('2d');
 const cam = {x:600, y:600, z:0.8};
 const M = N * L;                                   // tamaño del mundo
 const centro = z => [z.i%N*L+50, Math.floor(z.i/N)*L+50];
-function centrar() { const c = S.z.find(z=>z.d===0&&z.cap) || S.z[sel]; [cam.x,cam.y] = centro(c); cam.z = 0.85; }
+function centrar() { const c = S.z.find(z=>z.d===0&&z.cap) || S.z[sel]; [cam.x,cam.y] = centro(c); cam.z = 1.25; }
 
 // ---------- Ruido: hace naturales las costas y el relieve ----------
 function azarFijo(x,y) { let h = Math.imul(x,374761393) ^ Math.imul(y,668265263) ^ S.semilla; h = Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967295; }
@@ -540,10 +569,24 @@ function poblado(z,x,y,t) {
   if (z.cap) texto('♛',x,y-36,17,'#ffd86b');
   if (z.d===0 && z.leal<35) texto('✊',x+18,y-30+Math.sin(t/180)*2,15);
 }
+// Persona articulada: piernas, brazos, torso con sombra y cabeza
+function linea(x1,y1,x2,y2,color,g) { ctx.strokeStyle=color; ctx.lineWidth=g; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); }
+function figura(x,y,ropa,fase,anda,piel='#d9a878') {
+  const s=anda?Math.sin(fase):0, sube=anda?Math.abs(Math.cos(fase)):Math.sin(fase*0.5)*0.4;
+  ctx.fillStyle='#0000004a'; ctx.beginPath(); ctx.ellipse(x+2,y+7,6,2.2,0,0,7); ctx.fill();
+  const cy=y-sube;
+  linea(x,cy,x-s*3.5,y+7,'#2b211b',2.6); linea(x,cy,x+s*3.5,y+7,'#3b2e25',2.6);
+  linea(x,cy-7,x-s*4,cy-1,piel,1.8);
+  linea(x,cy-8,x,cy-0.5,ropa,6.5); linea(x+1.6,cy-7,x+1.6,cy-1,'#00000040',2.4); linea(x-3,cy-1.5,x+3,cy-1.5,'#3a2a1a',1.4);
+  circulo(x,cy-12.5,3.4,piel); circulo(x+1.2,cy-12.2,0.6,'#2a1a10');
+  return {cy, mano:[x+s*4, cy-1]};
+}
 function soldado(x,y,color,paso) {
-  ctx.fillStyle='#00000045'; ctx.beginPath(); ctx.ellipse(x+3,y+6,5,2,0,0,7); ctx.fill();
-  rect(x-2.5,y,2,6+paso,'#2a221c'); rect(x+1,y,2,6-paso,'#2a221c'); rect(x-3,y-7,7,8,color); circulo(x+0.5,y-10,3,'#d9a878'); rect(x-2.5,y-14,6,3,'#8d939a');
-  rect(x+5,y-17,1,20,'#c9b48a'); poli([[x+4,y-17],[x+5.5,y-22],[x+7,y-17]],'#dfe4e8'); circulo(x-3,y-3,3,'#7a5530');
+  const f=figura(x,y,color,paso*0.8,Math.abs(paso)>0.05), cy=f.cy;
+  linea(x,cy-7,x+5,cy-4,'#d9a878',1.8);
+  ctx.fillStyle='#aab2ba'; ctx.beginPath(); ctx.arc(x,cy-13.4,3.9,Math.PI,0); ctx.fill(); rect(x-4,cy-13.8,8,1.4,'#707880');
+  linea(x+5,cy+4,x+5,cy-19,'#c9b48a',1.2); poli([[x+3.4,cy-19],[x+5,cy-25],[x+6.6,cy-19]],'#e4e9ee');
+  circulo(x-4,cy-4,4,'#6d4a28'); circulo(x-4,cy-4,2.6,color); circulo(x-4,cy-4,0.9,'#e8d9a0');
 }
 function barco(x,y,color,t,izq) {
   const o=Math.sin(t/450)*1.5; ctx.save(); ctx.translate(x,y+o); ctx.rotate(Math.sin(t/600)*0.04); if (izq) ctx.scale(-1,1);
@@ -577,9 +620,11 @@ function dibujar(t) {
   ctx.strokeStyle='#c2a67399'; ctx.lineWidth=3;
   zonas(0).forEach(z => [z.i%N<N-1?z.i+1:-1, z.i+N].forEach(j => { if (S.z[j]?.d!==0) return; const a=centro(z), b=centro(S.z[j]); ctx.beginPath(); ctx.moveTo(a[0],a[1]+6); ctx.quadraticCurveTo((a[0]+b[0])/2+14,(a[1]+b[1])/2+14,b[0],b[1]+6); ctx.stroke(); }));
   // Pueblos; los nombres solo de capitales, la zona elegida o con acercamiento
-  S.z.forEach(z => { if (z.d===null || !S.vista[z.i]) return; const [x,y]=centro(z); if (!cerca(x,y)) return; if (!S.obras.some(o=>o.i===z.i&&o.tipo==='fundar')) poblado(z,x,y,t); instruccion(z,x,y,t);
+  S.z.forEach(z => { if (z.d===null || !S.vista[z.i]) return; const [x,y]=centro(z); if (!cerca(x,y)) return; if (!S.obras.some(o=>o.i===z.i&&o.tipo==='fundar')) { poblado(z,x,y,t); vida(z,x,y,t); } instruccion(z,x,y,t);
     if (z.cap || z.i===sel || cam.z>1.05) texto(`${z.nombre} · ${Math.round(z.sol)}`,x,y+40,12); });
   obrasAnim(t);
+  ambiente(t,W,H,cerca);
+  festejos();
   ctx.drawImage(capaNiebla,0,0,M,M);
   // Alianzas
   const mia = S.z.find(z=>z.d===0&&z.cap);
@@ -594,9 +639,13 @@ function dibujar(t) {
     else if (m.tipo==='colonos') { rect(x-11,y-7,22,8,'#6d4626'); ctx.fillStyle='#e8ddc0'; ctx.beginPath(); ctx.arc(x,y-7,10,Math.PI,0); ctx.fill(); circulo(x-7,y+3,4,'#2b2018'); circulo(x+7,y+3,4,'#2b2018'); }
     else { const n=lim(Math.ceil(m.n/3),2,12); for (let k=0;k<n;k++) soldado(x-18+(k%4)*12+Math.floor(k/4)*3, y-10+Math.floor(k/4)*14, COLORES[m.d], (k%2?paso:-paso)); texto(m.n,x,y-30,12); }
   });
-  // Batallas: choque de filas, flechas y polvo
+  // Batallas: choque de filas, catapultas, fuego, flechas y polvo
   chispas = chispas.filter(c => c.hasta > Date.now());
   chispas.forEach(c => { if (!S.vista[c.i]) return; const [x,y]=centro(S.z[c.i]);
+    [-1,1].forEach(l => { const bx=x+l*56, by=y+14, f=(t/1300+(l>0?0.5:0))%1;
+      rect(bx-9,by,18,5,'#5d3a1f'); circulo(bx-7,by+7,3.5,'#2b2018'); circulo(bx+7,by+7,3.5,'#2b2018'); linea(bx,by,bx-l*Math.cos(f*2.4)*14,by-Math.sin(f*2.4)*16,'#8a5a30',2.5);
+      const px=bx-l*f*100, py=by-14-Math.sin(f*Math.PI)*60; circulo(px,py,3.4,'#ff9a2a'); circulo(px+l*5,py+3,2.4,'#ffd23f99'); circulo(px+l*10,py+6,1.8,'#99999966'); });
+    for (let k=0;k<7;k++) { const f=(t/380+k*0.29)%1; circulo(x-24+k*8, y+8-f*20, (1-f)*5, f<0.4?'#ffd23fdd':'#ff5a1fbb'); }
     for (let k=0;k<5;k++) { const f=(t/600+k*0.21)%1; circulo(x-20+k*11,y+6-f*22,4+f*12,`rgba(180,160,125,${0.4*(1-f)})`); }
     for (let k=0;k<4;k++) { const e=Math.max(0,Math.sin(t/140+k*1.7))*9; soldado(x-24+e,y-16+k*11,'#b83b30',e/5); soldado(x+24-e,y-16+k*11,'#355f9e',-e/5); }
     for (let k=0;k<4;k++) { const f=(t/700+k/4)%1, a=x-44+f*88, b=y-10-Math.sin(f*Math.PI)*34+k*4; ctx.strokeStyle='#f1e6c8'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(a-6,b+(f<0.5?3:-3)); ctx.lineTo(a,b); ctx.stroke(); } });
@@ -605,12 +654,14 @@ function dibujar(t) {
 // ============================ OBRAS ANIMADAS ============================
 // Obrero: martilla o carga madera
 function obrero(x,y,t,fase,carga) {
-  const paso = carga ? Math.sin(t/120+fase)*2 : 0;
-  rect(x-2,y,2,6+paso,'#2a221c'); rect(x+1,y,2,6-paso,'#2a221c'); rect(x-3,y-6,7,7,'#c87d2f'); circulo(x+0.5,y-9,3,'#d9a878'); rect(x-3,y-13,7,3,'#ffd23f');
-  if (carga) { rect(x-9,y-16,20,3.5,'#8a5a30'); return; }
-  const golpe = Math.abs(Math.sin(t/160+fase));
-  ctx.save(); ctx.translate(x+3,y-4); ctx.rotate(-1.6+golpe*1.7); rect(0,-1,10,2,'#6b4a2a'); rect(8,-4,4,8,'#9aa0a6'); ctx.restore();
-  if (golpe > 0.93) for (let k=0;k<3;k++) circulo(x+14+k*2,y-2-k*3,1.3,'#ffe28a');
+  const f=figura(x,y,'#c87d2f',t/110+fase,carga), cy=f.cy;
+  ctx.fillStyle='#ffd23f'; ctx.beginPath(); ctx.arc(x,cy-13.6,3.8,Math.PI,0); ctx.fill(); rect(x-4.6,cy-14,9.2,1.3,'#e0a800');
+  if (carga) { linea(x,cy-7,x+6,cy-10,'#d9a878',1.8); linea(x-10,cy-10,x+12,cy-13,'#8a5a30',4); linea(x-10,cy-11,x+12,cy-14,'#b98a4a',1.2); return; }
+  const golpe=Math.pow(Math.abs(Math.sin(t/220+fase)),2), ang=-2.1+golpe*2.3;
+  const mx=x+Math.cos(ang*0.7)*6, my=cy-7+Math.sin(ang*0.7)*6;
+  linea(x,cy-7,mx,my,'#d9a878',2); const hx=mx+Math.cos(ang)*9, hy=my+Math.sin(ang)*9;
+  linea(mx,my,hx,hy,'#6b4a2a',1.8); linea(hx-Math.sin(ang)*3,hy+Math.cos(ang)*3,hx+Math.sin(ang)*3,hy-Math.cos(ang)*3,'#aab0b6',3.6);
+  if (golpe>0.9) for (let k=0;k<4;k++) circulo(hx+Math.cos(k*1.7)*(3+k),hy+Math.sin(k*1.7)*(3+k),1.1,'#ffe28a');
 }
 function barra(x,y,p,etiqueta) {
   rect(x-21,y,42,5,'#000b'); rect(x-20,y+1,40*p,3,'#7ddc5a');
@@ -624,16 +675,22 @@ function obrasAnim(t) {
     if (o.tipo==='sold') {                         // reclutas entrenando contra un muñeco
       const x=cx-4, y=cy+112; barra(x,y-30,p,`Entrenando ${quedan}s`); rect(x+18,y-12,3,20,'#6b4a2a'); rect(x+12,y-8,15,3,'#6b4a2a'); circulo(x+19.5,y-15,4,'#d8c27a');
       for (let k=0;k<3;k++) { const e=Math.max(0,Math.sin(t/180+k*2))*6; soldado(x-14+e-k*5, y-6+k*9, COLORES[0], e/3); }
-    } else {                                       // edificio que sube poco a poco
+    } else {                                       // edificio por etapas
       const x = cx + (o.tipo==='cuartel'?-58:o.tipo==='fundar'?0:58), y = cy + (o.tipo==='fundar'?12:22);
-      ctx.fillStyle='#8c6f4a99'; ctx.beginPath(); ctx.ellipse(x,y+2,24,9,0,0,7); ctx.fill();
-      const h = 4+p*20; rect(x-13,y-h,26,h,'#d9c7a3'); for (let k=6;k<h;k+=6) rect(x-13,y-k,26,1,'#a08b66');
-      if (p>0.75) poli([[x-16,y-h],[x,y-h-12*(p-0.75)*4],[x+16,y-h]],'#9a4f35');
-      ctx.strokeStyle='#b98a4a'; ctx.lineWidth=1.8; ctx.strokeRect(x-17,y-28,34,28); ctx.beginPath(); ctx.moveTo(x-17,y-14); ctx.lineTo(x+17,y-14); ctx.moveTo(x-17,y); ctx.lineTo(x+17,y-28); ctx.stroke();
-      obrero(x-23,y-2,t,0); obrero(x+21,y-2,t,1.7);
-      const ida = (t/2600+o.i*0.3)%1, lado = ida<0.5 ? ida*2 : 2-ida*2;
-      obrero(x-46+lado*30, y+10, t, 0, true); obrero(x+2, y-h-1, t, 3);
-      barra(x, y-46, p, `${{nivel:'Obra',cuartel:'Cuartel',fundar:'Fundando'}[o.tipo]} ${quedan}s`);
+      ctx.fillStyle='#8c6f4acc'; ctx.beginPath(); ctx.ellipse(x,y+3,30,11,0,0,7); ctx.fill();
+      for (let k=0;k<7;k++) rect(x-16+k*4.6,y-3,4,3.5,k%2?'#8f8a80':'#a7a196');              // 1) cimientos
+      const muro = lim((p-0.15)/0.55,0,1), filas=Math.floor(muro*6);                          // 2) muros ladrillo a ladrillo
+      for (let f=0;f<filas;f++) for (let k=0;k<5;k++) rect(x-15+k*6+(f%2)*2,y-7-f*4,5.4,3.4,(k+f)%3?'#cfae7f':'#bd9a6b');
+      const h=3+filas*4;
+      if (p>0.7) { const v=lim((p-0.7)/0.15,0,1); linea(x-17,y-h,x,y-h-14*v,'#6b4a2a',2); linea(x+17,y-h,x,y-h-14*v,'#6b4a2a',2); linea(x,y-h,x,y-h-14*v,'#6b4a2a',1.5); }
+      if (p>0.85) { const v=lim((p-0.85)/0.15,0,1); poli([[x-18,y-h],[x,y-h-14],[x-18+36*v,y-h]],'#9a4f35'); }   // 3) techo
+      ctx.strokeStyle='#b98a4a'; ctx.lineWidth=1.4; ctx.strokeRect(x-20,y-30,40,30); linea(x-20,y-15,x+20,y-15,'#b98a4a',1.4); linea(x-20,y,x+20,y-30,'#b98a4a',1);
+      const giro=Math.sin(t/1400+o.i), gx=x+26, punta=gx-22+giro*9, cuelga=y-30+Math.sin(t/700)*7;     // grúa
+      linea(gx,y+4,gx,y-48,'#5d3a1f',3); linea(gx,y-48,punta,y-46,'#5d3a1f',2.4); linea(punta,y-46,punta,cuelga,'#ddd',0.8); rect(punta-4,cuelga,8,6,'#a7a196');
+      obrero(x-25,y,t,0); obrero(x+19,y,t,1.7); obrero(x-4,y-h-7,t,3);
+      const ida=(t/3200+o.i*0.3)%1, lado=ida<0.5?ida*2:2-ida*2; obrero(x-52+lado*32, y+11, t, 0, true);
+      for (let k=0;k<4;k++) { const f=(t/900+k/4)%1; circulo(x-18+k*12,y+2-f*13,2+f*5,`rgba(215,195,155,${0.35*(1-f)})`); }
+      barra(x, y-58, p, `${{nivel:'Obra',cuartel:'Cuartel',fundar:'Fundando'}[o.tipo]} ${quedan}s`);
     }
   });
 }
@@ -642,6 +699,52 @@ function instruccion(z,x,y,t) {
   if (z.d!==0 || !z.cuartel || z.sol>=(20+bonus('tropa'))*z.cuartel) return;
   const f=(t/3000+z.i*0.2)%1, lado=f<0.5?f*2:2-f*2;
   for (let k=0;k<2;k++) soldado(x-42+lado*26+k*9, y+36, COLORES[0], Math.sin(t/110+k*3)*2);
+}
+
+// ============================ VIDA Y AMBIENTE ============================
+let noche = 0, fiestas = [];
+const ROPAS = ['#7a5236','#4f6b8a','#8a4a4a','#5d7a45','#7b5a8c','#b08a3e'];
+// Sembradíos, ganado y gente que va y viene en cada poblado
+function vida(z,x,y,t) {
+  if (z.tipo!=='Desierto' && z.tipo!=='Sierra') for (let f=0;f<5;f++) { rect(x+14,y+24+f*5,34,3.5,'#6e5230'); for (let k=0;k<9;k++) { const v=Math.sin(t/500+k*0.7+f)*1.3; linea(x+16+k*4,y+26+f*5,x+16+k*4+v,y+21+f*5,f%2?'#d9c04a':'#8fbf4a',1.2); } }
+  for (let k=0;k<3;k++) { const f=t/9000+k*2.1+z.i, a=x-46+Math.sin(f)*9+k*9, b=y-20+Math.cos(f*0.7)*5, come=Math.sin(t/400+k)>0.3?2:0;
+    ctx.fillStyle='#00000040'; ctx.beginPath(); ctx.ellipse(a+2,b+5,5,1.8,0,0,7); ctx.fill(); linea(a-2,b+1,a-2,b+5,'#333',1.2); linea(a+2,b+1,a+2,b+5,'#333',1.2);
+    ctx.fillStyle='#eee9dc'; ctx.beginPath(); ctx.ellipse(a,b,5,3.2,0,0,7); ctx.fill(); circulo(a+5,b-1+come,1.9,'#3a322c'); }
+  const n=lim(Math.round(z.pob/12),2,6);
+  for (let k=0;k<n;k++) {
+    const vel=(k%2?1:-1)*(5200+k*700), f=t/vel+k*1.9+z.i, rx=20+(k%3)*9, ry=9+(k%3)*4;
+    const a=x+Math.cos(f)*rx, b=y+12+Math.sin(f)*ry, r=figura(a,b,ROPAS[(k+z.i)%ROPAS.length],t/130+k,true);
+    if (k%3===0) { rect(a-4,r.cy-19,8,4,'#a9793f'); circulo(a-1,r.cy-20,1.8,'#c8452f'); circulo(a+2,r.cy-20,1.8,'#d9a02f'); }
+  }
+}
+// Ciclo de día y noche (2 minutos), con antorchas y ventanas encendidas
+function ambiente(t,W,H,cerca) {
+  const x0=cam.x-W/cam.z/2, y0=cam.y-H/cam.z/2, an=W/cam.z, al=H/cam.z;
+  noche = lim(Math.sin((t/120000)*Math.PI*2 - 1.2)*1.4 - 0.35, 0, 1);
+  if (noche>0) {
+    rect(x0,y0,an,al,`rgba(10,18,52,${noche*0.45})`);
+    ctx.globalCompositeOperation='lighter';
+    S.z.forEach(z => { if (z.d===null||!S.vista[z.i]) return; const [x,y]=centro(z); if (!cerca(x,y)) return;
+      [[-8,0],[9,5],[-22,14],[24,-4]].forEach(([dx,dy],k) => { const r=(16+Math.sin(t/90+k*2+z.i)*2)*(k<2?0.7:1), g=ctx.createRadialGradient(x+dx,y+dy,0,x+dx,y+dy,r);
+        g.addColorStop(0,`rgba(255,170,60,${0.55*noche})`); g.addColorStop(1,'rgba(255,120,20,0)'); circulo(x+dx,y+dy,r,g); }); });
+    ctx.globalCompositeOperation='source-over';
+  }
+  for (let k=0;k<7;k++) { const a=((k*431+t/90)%(M+400))-200, b=(k*613)%M;                        // sombras de nubes
+    ctx.fillStyle='rgba(20,30,40,0.10)'; [[0,0,90],[60,14,70],[-55,18,60]].forEach(([dx,dy,r])=>{ ctx.beginPath(); ctx.ellipse(a+dx+70,b+dy+90,r,r*0.55,0,0,7); ctx.fill(); });
+    ctx.fillStyle='rgba(255,255,255,0.16)'; [[0,0,58],[40,8,42],[-36,10,38]].forEach(([dx,dy,r])=>{ ctx.beginPath(); ctx.ellipse(a+dx,b+dy,r,r*0.55,0,0,7); ctx.fill(); }); }
+  for (let k=0;k<9;k++) { const a=((t/28+k*14-(k%3)*40)%(an+200))+x0-100, b=y0+al*0.22+Math.abs(k-4)*9+Math.sin(t/900)*30, ala=Math.sin(t/120+k)*3.5;
+    linea(a-5,b-ala,a,b,'#1d1d1d',1.3); linea(a,b,a+5,b-ala,'#1d1d1d',1.3); }
+  const est=Math.floor(S.dia/30)%4;
+  if (est===3 || (est===2 && Math.floor(S.dia/8)%3===0)) for (let k=0;k<90;k++) {                  // nieve o lluvia
+    const a=x0+((k*97.3+(est===3?Math.sin(t/900+k)*14:t/14))%an), b=y0+((k*53.7+t/(est===3?22:4))%al);
+    if (est===3) circulo(a,b,1.4,'#ffffffcc'); else linea(a,b,a-2,b+9,'#bcd6ee88',1); }
+}
+// Confeti y letrero cuando termina una obra
+function festejos() {
+  const ahora=Date.now(); fiestas=fiestas.filter(f=>f.hasta>ahora);
+  fiestas.forEach(f => { const [x,y]=centro(S.z[f.i]), a=1-(f.hasta-ahora)/2600;
+    for (let k=0;k<30;k++) { const ang=k*2.4, v=30+(k%5)*11; rect(x+Math.cos(ang)*v*a, y-20+Math.sin(ang)*v*a*0.7+a*a*50-a*30, 3.2, 3.2, ['#ffd23f','#ff5c96','#43b8ff','#14e0a0'][k%4]); }
+    texto(f.texto, x, y-52-a*26-fiestas.filter(o=>o.i===f.i).indexOf(f)*18, 14, '#ffe28a'); });
 }
 
 // ============================ SALA DEL CONSEJO Y ÁRBOL ============================
@@ -676,14 +779,20 @@ function vistaConsejo() {
     <div class="trono">${retrato('Rey','',true)}<b>Su majestad</b></div>
     <div class="mesa"><div class="lado">${c.slice(0,3).map(asiento).join('')}</div><div class="tabla"><span>🗺️</span><span>🕯️</span><span>📜</span></div><div class="lado">${c.slice(3).map(asiento).join('')}</div></div>
     <div class="t ${m.leal<30?'mal':''}"><b>${m.nombre}, ${silla}</b> (${CARGOS[silla]})<br>Habilidad ${m.hab} · Lealtad ${m.leal}${m.leal<30?' · ⚠️ no está trabajando':''}<br><i>“${consejoDe(silla)}”</i></div>
-    <h3>Candidatos para ${silla} (nombrar: 50 🪙)</h3><div class="tres">${candidatos(silla).map((p,k)=>`<button data-a="nombrar:${k}" ${S.oro>=50?'':'disabled'}>${retrato(p.nombre,silla)}<b>${p.nombre}</b><small>Habilidad ${p.hab}<br>Lealtad ${p.leal}</small></button>`).join('')}</div></div>`;
+    <h3>Candidatos para ${silla} (nombrar: 50 🪙)</h3><div class="tres">${candidatos(silla).map((p,k)=>`<button data-a="nombrar:${k}" class="${S.oro>=50?'':'no'}" data-porque="${S.oro>=50?'':'Nombrar cuesta 50 🪙 y no te alcanza'}">${retrato(p.nombre,silla)}<b>${p.nombre}</b><small>Habilidad ${p.hab} · Lealtad ${p.leal}</small></button>`).join('')}</div></div>`;
 }
+let ramaAbierta = 0;
 function vistaArbol() {
-  return cabecera(`🌳 Árbol del conocimiento · ${Math.floor(S.saber)} 📜`) + `<div class="cuerpo"><p>Desliza a los lados. Cada rama avanza de arriba hacia abajo.</p><div class="arbol">` +
-    ARBOL.map(r => `<div><h3>${r.rama}</h3>` + r.nodos.map(([n,ico,desc,c],k) => {
-      const hecho=tiene(n), abierto=k===0||tiene(r.nodos[k-1][0]);
-      return (k?`<div class="flecha ${abierto?'viva':''}">▼</div>`:'') + boton('inventar:'+n, `<span class="i">${abierto?ico:'🔒'}</span>${n}<small>${desc}<br>${hecho?'✅ Listo':c+' 📜'}</small>`, !hecho&&abierto&&S.saber>=c, hecho?'hecho':abierto?'':'cerrado');
-    }).join('') + '</div>').join('') + '</div></div>';
+  return cabecera(`🌳 Árbol · ${Math.floor(S.saber)} 📜`) + `<div class="cuerpo"><p>Toca una rama. Se avanza de arriba hacia abajo.</p><div class="ramas">` +
+    ARBOL.map((r,j) => { const hechos = r.nodos.filter(n=>tiene(n[0])).length, ver = j===ramaAbierta;
+      let h = `<button data-a="rama:${j}" class="rama ${ver?'on':''}"><span>${r.rama}</span><small>${hechos}/${r.nodos.length} ${ver?'▾':'▸'}</small></button>`;
+      if (ver) h += r.nodos.map(([n,ico,desc,c],k) => {
+        const hecho=tiene(n), abierto=k===0||tiene(r.nodos[k-1][0]), ok=!hecho&&abierto&&S.saber>=c;
+        const porque = hecho?n+' ya está investigado':!abierto?'Primero investiga '+r.nodos[k-1][0]:'Te faltan '+Math.ceil(c-S.saber)+' 📜 de conocimiento';
+        return boton('inventar:'+n, `<span class="i">${abierto?ico:'🔒'}</span><b>${n}</b><small>${desc} · ${hecho?'✅ Listo':c+' 📜'}</small>`, ok, 'nodo'+(hecho?' hecho':''), porque);
+      }).join('');
+      return h;
+    }).join('') + '</div></div>';
 }
 function pintarSala() {
   const el = document.getElementById('sala');
@@ -704,13 +813,15 @@ function parchar(viejo,nuevo) {   // cambia solo lo distinto, así no se pierden
     else { [...v.attributes].forEach(x=>{ if(!n.hasAttribute(x.name)) v.removeAttribute(x.name); }); [...n.attributes].forEach(x=>{ if(v.getAttribute(x.name)!==x.value) v.setAttribute(x.name,x.value); }); parchar(v,n); } });
   a.slice(b.length).forEach(v=>v.remove());
 }
-const boton = (a,t,ok=true,clase='') => `<button data-a="${a}" class="${clase}" ${ok?'':'disabled'}>${t}</button>`;
+const boton = (a,t,ok=true,clase='',porque='') => `<button data-a="${a}" class="${clase}${ok?'':' no'}" data-porque="${ok?'':porque}">${t}</button>`;
+let relojAviso = 0;
+function avisa(m) { const el=$('aviso'); el.textContent=m; el.style.display='block'; el.style.animation='none'; el.offsetWidth; el.style.animation=''; clearTimeout(relojAviso); relojAviso=setTimeout(()=>el.style.display='none', 2600); }
 const ICONOS = {comida:'🌽', madera:'🪵', oro:'🪙', saber:'📜'};
-function tarjeta(a,ico,nombre,costo={},ok=true,motivo='',activa=false) {
+function tarjeta(a,ico,nombre,costo={},ok=true,motivo='',activa=false,desc='') {
   const falta = Object.keys(costo).filter(k => S[k] < costo[k]);
   const precio = Object.entries(costo).map(([k,v]) => v+' '+ICONOS[k]).join(' ');
-  const nota = !ok ? motivo : falta.length ? 'Falta '+falta.join(', ')+' · '+precio : [precio,motivo].filter(Boolean).join(' · ');
-  return boton(a, `<span class="i">${ico}</span>${nombre}<small>${nota}</small>`, ok&&!falta.length, activa?'on':'');
+  const nota = !ok ? motivo : falta.length ? 'Falta '+falta.join(', ')+' · '+precio : [precio,desc].filter(Boolean).join(' · ');
+  return boton(a, `<span class="i">${ico}</span><b>${nombre}</b><small>${nota}</small>`, ok&&!falta.length, activa?'on':'', falta.length&&ok ? 'Te falta '+falta.map(k=>Math.ceil(costo[k]-S[k])+' '+ICONOS[k]+' '+k).join(' y ') : nombre+': '+(motivo||'no disponible'));
 }
 const seccion = (titulo, cuerpo) => cuerpo ? `<h3>${titulo}</h3><div class="rejilla">${cuerpo}</div>` : '';
 
@@ -730,8 +841,8 @@ function panelZona() {
     const obra = S.obras.some(o=>o.i===z.i&&o.tipo==='nivel');
     h += seccion('🏗️ Construcción', tarjeta('mejorar','🔨',z.niv===1?'Hacer pueblo':z.niv===2?'Hacer ciudad':'Ciudad completa', z.niv===1?{madera:60,oro:30}:z.niv===2?{madera:150,oro:100}:{}, z.niv<3&&!obra, obra?'En obra':'Nivel máximo'));
     const nc = z.cuartel||0, obraC = S.obras.some(o=>o.i===z.i&&o.tipo==='cuartel');
-    h += seccion('⚔️ Ejército', tarjeta('cuartel','⛺',nc?`Cuartel ${nc}/3`:'Construir cuartel', nc<3?{madera:40*(nc+1),oro:20*(nc+1)}:{}, nc<3&&!obraC, obraC?'En obra':'Completo') + tarjeta('reclutar','🛡️','Reclutar 10',{comida:20,oro:10}, z.pob>=15,'Falta gente') + tarjeta('reforzar','🚩','Traer refuerzos',{}, zonas(0).some(x=>x.i!==z.i&&x.sol>=4),'No hay tropas'));
-    h += seccion('🧑‍💼 Representante', tarjeta('relevar','🔁','Cambiarlo',{oro:30},true,'+10 lealtad'));
+    h += seccion('⚔️ Ejército', tarjeta('cuartel','⛺',nc?`Cuartel ${nc}/3`:'Construir cuartel', nc<3?{madera:40*(nc+1),oro:20*(nc+1)}:{}, nc<3&&!obraC, obraC?'En obra':'Completo') + tarjeta('reclutar','🛡️','Reclutar 10',{comida:20,oro:10}, z.pob>=15,'Falta gente') + tarjeta('reforzar','🚩','Traer refuerzos',{}, !!refuerzoPara(z),'No hay tropas que puedan llegar'));
+    h += seccion('🧑‍💼 Representante', tarjeta('relevar','🔁','Cambiarlo',{oro:30},true,'',false,'+10 lealtad'));
   } else if (z.d === null) {
     h += seccion('🏕️ Expansión', tarjeta('colonizar',camino&&camino.barco?'⛵':'🛒',camino&&camino.barco?'Colonizar en barco':'Colonizar',{comida:40,madera:30}, !!camino&&!viajaA(z.i), viajaA(z.i)?'Ya van en camino':'Muy lejos de tu reino'));
   } else {
@@ -742,9 +853,9 @@ function panelZona() {
 }
 function panelReino() {
   let h = `<div class="t">Estas leyes aplican en <b>todo el reino</b> (${zonas(0).length} zonas). Fama ${Math.round(S.fama)} · Desgaste ${Math.round(S.cansancio)}</div>`;
-  h += seccion('👑 Forma de gobierno (cambiar: 80 🪙)', Object.entries(GOBIERNOS).map(([g,v]) => tarjeta('gobierno:'+g,v.ico,g,g===S.gob?{}:{oro:80},g!==S.gob,'✅ Actual',g===S.gob)).join(''));
-  h += seccion('💰 Impuestos', Object.entries(IMPUESTOS).map(([n,v]) => tarjeta('impuesto:'+n,v.ico,n,{},true,v.nota,n===S.imp)).join(''));
-  h += seccion('🎎 Culturas conquistadas', Object.entries(POLITICAS).map(([n,v]) => tarjeta('politica:'+n,v.ico,n,{},true,v.nota,n===S.pol)).join(''));
+  h += seccion('👑 Forma de gobierno (cambiar: 80 🪙)', Object.entries(GOBIERNOS).map(([g,v]) => tarjeta('gobierno:'+g,v.ico,g,g===S.gob?{}:{oro:80},g!==S.gob,'✅ Actual',g===S.gob,v.nota)).join(''));
+  h += seccion('💰 Impuestos', Object.entries(IMPUESTOS).map(([n,v]) => tarjeta('impuesto:'+n,v.ico,n,{},true,'',n===S.imp,v.nota+(n===S.imp?' · ✅ Actual':''))).join(''));
+  h += seccion('🎎 Culturas conquistadas', Object.entries(POLITICAS).map(([n,v]) => tarjeta('politica:'+n,v.ico,n,{},true,'',n===S.pol,v.nota+(n===S.pol?' · ✅ Actual':''))).join(''));
   h += seccion('⚖️ Justicia', tarjeta('juzgados','⚖️',`Juzgados ${S.juzgados}/3`, S.juzgados<3?{oro:60*(S.juzgados+1),madera:40}:{}, S.juzgados<3,'Completos'));
   return h;
 }
@@ -779,9 +890,13 @@ function paneles() {
 
 // ============================ CONTROLES ============================
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  if (b.classList.contains('no')) { avisa(b.dataset.porque || 'Todavía no se puede'); return; }
+  const previo = S.log[0];
   const [a,arg] = b.dataset.a.split(':');
-  if (a==='zoom') cam.z = lim(cam.z*+arg, 0.3, 2.2);
+  if (a==='alto') $('hoja').classList.toggle('alta');
+  else if (a==='rama') ramaAbierta = ramaAbierta===+arg ? -1 : +arg;
+  else if (a==='zoom') cam.z = lim(cam.z*+arg, 0.3, 2.6);
   else if (a==='centrar') centrar();
   else if (a==='vel') velocidad = +arg;
   else if (a==='tab' && (arg==='Consejo'||arg==='Árbol')) { sala = arg==='Consejo'?'consejo':'arbol'; pintarSala(); document.querySelector('#sala .cuerpo').scrollTop=0; }
@@ -789,16 +904,20 @@ document.addEventListener('click', e => {
   else if (a==='silla') silla = arg;
   else if (a==='nombrar') { const c=candidatos(silla)[+arg]; if (c && paga({oro:50})) { S.cab[silla]=c; delete S.cand[silla]; herald(`Nuevo ${silla}: ${c.nombre}.`); } }
   else if (a==='tab') { pestana = arg; $('panel').scrollTop = 0; $('hoja').classList.toggle('alta', arg!=='Zona'); }
-  else if (a==='nueva') { if (confirm('¿Borrar la partida actual?')) nueva(); }
+  else if (a==='nueva') { if (Date.now()-pidioNueva < 3000) { nueva(); pidioNueva=0; avisa('Partida nueva'); } else { pidioNueva=Date.now(); avisa('Toca otra vez para borrar tu partida'); } }
   else if (a==='decidir') { if (S.evento) { datosEvento()[+arg][1](); S.evento = null; } }
-  else if (!S.fin) accion(a,arg);
+  else if (S.fin) avisa('La partida terminó. Empieza otra en Anuncios.');
+  else accion(a,arg);
+  if (S.log[0] && S.log[0]!==previo && a!=='nueva') avisa(S.log[0].split(': ').slice(1).join(': '));
+  else if (a==='regalo') avisa('Regalo enviado 🎁');
   paneles();
 });
+let pidioNueva = 0;
 const dedos = new Map(); let movido = 0, separacion = 0;
 lienzo.onpointerdown = e => { lienzo.setPointerCapture(e.pointerId); dedos.set(e.pointerId,[e.clientX,e.clientY]); if (dedos.size===1) movido=0; separacion=0; };
 lienzo.onpointermove = e => {
   const antes = dedos.get(e.pointerId); if (!antes) return; dedos.set(e.pointerId,[e.clientX,e.clientY]);
-  if (dedos.size===2) { const [a,b]=[...dedos.values()], d=Math.hypot(a[0]-b[0],a[1]-b[1]); if (separacion) cam.z=lim(cam.z*d/separacion,0.3,2.2); separacion=d; movido=99; return; }
+  if (dedos.size===2) { const [a,b]=[...dedos.values()], d=Math.hypot(a[0]-b[0],a[1]-b[1]); if (separacion) cam.z=lim(cam.z*d/separacion,0.3,2.6); separacion=d; movido=99; return; }
   const dx=e.clientX-antes[0], dy=e.clientY-antes[1]; movido+=Math.abs(dx)+Math.abs(dy); cam.x=lim(cam.x-dx/cam.z,0,N*L); cam.y=lim(cam.y-dy/cam.z,0,N*L);
 };
 lienzo.onpointercancel = e => dedos.delete(e.pointerId);
