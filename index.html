@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reino: prototipo</title>
+<style>
+  body{margin:0;background:#1d1f24;color:#eee;font-family:system-ui,sans-serif}
+  main{max-width:480px;margin:auto;padding:10px}
+  h1{font-size:20px;margin:4px 0}
+  .box{background:#2a2d34;border-radius:10px;padding:10px;margin:8px 0;font-size:14px;line-height:1.5}
+  button{background:#444a57;color:#fff;border:0;border-radius:8px;padding:10px;margin:3px 0;width:100%;font-size:14px}
+  button:disabled{opacity:.4}
+  #mapa{width:100%;display:block}
+  #mapa polygon{stroke:#1d1f24;stroke-width:3;cursor:pointer}
+  #mapa text{fill:#fff;font-size:12px;text-anchor:middle;pointer-events:none}
+  ul{margin:0;padding-left:18px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Reino</h1>
+  <div class="box" id="stats"></div>
+  <svg id="mapa" viewBox="0 0 360 400"></svg>
+  <div class="box" id="panel"></div>
+  <button id="fin">Terminar estación ▶</button>
+  <div class="box"><b>Heraldos</b><ul id="log"></ul></div>
+  <button id="nuevo">Nueva partida</button>
+</main>
+
+<script>
+// ===================== DATOS =====================
+// f = comida, m = madera, o = oro, d = bono de defensa
+const TERRENOS = {
+  Valle:    {f:5, m:2, o:1, d:1.0},
+  Bosque:   {f:3, m:5, o:1, d:1.2},
+  Costa:    {f:4, m:2, o:3, d:1.0},
+  Sierra:   {f:2, m:2, o:4, d:1.5},
+  Desierto: {f:1, m:1, o:5, d:1.1}
+};
+const NOMBRES = ['Robledal','Pinar','Lago','Cumbre','Puerto','Paso','Ribera','Fortín','Pradera','Colinas','Dunas','Bahía'];
+const PUEBLOS = ['Tu reino','Norteños','Sureños'];
+const COLORES = ['#1D9E75','#7F77DD','#D85A30'];
+const ESTACIONES = ['Primavera','Verano','Otoño','Invierno'];
+const CLAVE = 'reino-prototipo-v1';   // nombre de la partida guardada
+let S;              // estado completo del juego
+let sel = 0;        // región seleccionada
+
+// ===================== UTILIDADES =====================
+const azar = n => Math.floor(Math.random() * n);
+const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
+const mezclar = a => { for (let i = a.length - 1; i > 0; i--) { const j = azar(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// El mapa es una cuadrícula de 3 columnas x 4 filas
+const distancia = (a, b) => Math.abs(a % 3 - b % 3) + Math.abs(Math.floor(a / 3) - Math.floor(b / 3));
+const vecinos = i => S.reg.map((r, j) => j).filter(j => distancia(i, j) === 1);
+const mias = () => S.reg.filter(r => r.dueno === 0);
+const media = () => { const m = mias(); return m.length ? Math.round(m.reduce((t, r) => t + r.leal, 0) / m.length) : 0; };
+const noticia = t => { S.log.unshift(`${ESTACIONES[S.t % 4]}, año ${Math.floor(S.t / 4) + 1}: ${t}`); S.log = S.log.slice(0, 12); };
+
+// ===================== NUEVA PARTIDA =====================
+function nueva() {
+  const nombres = mezclar([...NOMBRES]);
+  const tipos = Object.keys(TERRENOS);
+  S = {t:0, comida:80, madera:50, oro:30, fama:60, cansancio:0, ordenes:2, fin:'', log:[],
+       rel:[null, {afecto:50, tregua:0, trato:0, alianza:false}, {afecto:45, tregua:0, trato:0, alianza:false}],
+       reg: nombres.map((n, id) => ({id, nombre:n, tipo:tipos[azar(5)], dueno:null, pob:15, leal:60, sold:3, nivel:1, gob:true}))};
+
+  // Inicio aleatorio pero justo: tierra con comida y rivales a 2 casillas o más
+  const inicio = azar(12);
+  const lejos = mezclar(S.reg.map(r => r.id).filter(i => distancia(i, inicio) >= 2));
+  const r1 = lejos[0];
+  const r2 = lejos.find(i => i !== r1 && distancia(i, r1) >= 2) ?? lejos[1];
+  [inicio, r1, r2].forEach((i, dueno) => Object.assign(S.reg[i], {dueno, pob:40, leal:75, sold:8, capital:true}));
+  S.reg[inicio].tipo = ['Valle','Costa','Bosque'][azar(3)];
+  sel = inicio;
+  noticia(`Se funda tu reino en ${S.reg[inicio].nombre}.`);
+  pintar();
+}
+
+// ===================== ACCIONES DEL JUGADOR =====================
+// Cada acción: texto, condición para poder usarla y lo que hace
+function acciones(r) {
+  const lista = [];
+  const poner = (texto, puede, hacer) => lista.push({texto, puede, hacer});
+  const cerca = vecinos(r.id).filter(j => S.reg[j].dueno === 0);
+
+  if (r.dueno === 0) {
+    const costo = 30 * r.nivel;
+    poner(`Mejorar construcciones (${costo} madera)`, S.madera >= costo && r.nivel < 3, () => {
+      S.madera -= costo; r.nivel++; noticia(`${r.nombre} sube a nivel ${r.nivel}.`);
+    });
+    poner('Reclutar 5 soldados (10 comida, 5 oro, 5 habitantes)', S.comida >= 10 && S.oro >= 5 && r.pob >= 15, () => {
+      S.comida -= 10; S.oro -= 5; r.pob -= 5; r.sold += 5;
+    });
+    poner('Juzgado y justicia (10 oro, +12 lealtad)', S.oro >= 10 && r.leal < 100, () => {
+      S.oro -= 10; r.leal = limitar(r.leal + 12, 0, 100);
+    });
+    if (!r.gob) {
+      poner('Gobernador local (+20 lealtad)', true, () => { r.gob = true; r.leal = limitar(r.leal + 20, 0, 100); });
+      poner('Gobernador tuyo (+8 lealtad, +20 oro)', true, () => { r.gob = true; r.leal = limitar(r.leal + 8, 0, 100); S.oro += 20; });
+    }
+  } else if (r.dueno === null) {
+    poner('Colonizar (30 comida, 20 madera)', cerca.length > 0 && S.comida >= 30 && S.madera >= 20, () => {
+      S.comida -= 30; S.madera -= 20;
+      Object.assign(r, {dueno:0, pob:15, leal:75, sold:0, gob:true});
+      noticia(`Colonos tuyos se establecen en ${r.nombre}.`);
+    });
+  } else {
+    const p = S.rel[r.dueno], nombre = PUEBLOS[r.dueno];
+    poner('Comerciar (10 oro, dura 8 estaciones)', cerca.length > 0 && S.oro >= 10 && !p.trato, () => {
+      S.oro -= 10; p.trato = 8; p.afecto += 8; noticia(`Abres una ruta comercial con ${nombre}.`);
+    });
+    poner('Pactar tregua (15 oro, 8 estaciones)', S.oro >= 15 && !p.tregua && p.afecto >= 25, () => {
+      S.oro -= 15; p.tregua = 8; noticia(`Firmas una tregua con ${nombre}.`);
+    });
+    poner('Alianza (afecto 70 y comercio activo)', !p.alianza && p.afecto >= 70 && p.trato > 0, () => {
+      p.alianza = true; noticia(`${nombre} es ahora tu aliado.`);
+    });
+    poner('Invitar a unirse (afecto 80, fama 60, 40 oro)', !r.capital && cerca.length > 0 && p.afecto >= 80 && S.fama >= 60 && S.oro >= 40, () => {
+      S.oro -= 40; p.afecto -= 20; r.dueno = 0; r.leal = 65; r.gob = true;
+      noticia(`${r.nombre} se une a tu reino por voluntad propia.`);
+    });
+    const fuerte = cerca.map(j => S.reg[j]).sort((a, b) => b.sold - a.sold)[0];
+    poner('⚔️ Atacar (20 comida)', fuerte !== undefined && fuerte.sold >= 5 && S.comida >= 20, () => atacar(fuerte, r));
+  }
+  return lista;
+}
+
+// ===================== COMBATE =====================
+function atacar(origen, destino) {
+  const p = S.rel[destino.dueno];
+  // Romper pactos o atacar sin motivo daña la fama
+  S.fama = limitar(S.fama - (p.tregua || p.alianza ? 30 : 10), 0, 100);
+  Object.assign(p, {tregua:0, trato:0, alianza:false, afecto:limitar(p.afecto - 35, 0, 100)});
+  S.comida -= 20; S.cansancio += 12;
+
+  const ataque = origen.sold * (0.8 + Math.random() * 0.5);
+  const defensa = destino.sold * TERRENOS[destino.tipo].d * (0.8 + Math.random() * 0.5);
+  if (ataque > defensa) {
+    const vivos = Math.max(1, Math.round(origen.sold * 0.6));
+    const capital = destino.capital;
+    Object.assign(destino, {dueno:0, leal:20, gob:false, capital:false, sold:Math.ceil(vivos / 2)});
+    origen.sold = Math.floor(vivos / 2);
+    noticia(`Victoria: ${destino.nombre} queda ocupado. Nombra un gobernador o habrá rebelión.`);
+    if (capital) noticia('Cayó una capital enemiga. Sus vecinos te miran con miedo.');
+  } else {
+    origen.sold = Math.floor(origen.sold * 0.4);
+    destino.sold = Math.ceil(destino.sold * 0.8);
+    noticia(`Derrota en ${destino.nombre}. Regresan pocos soldados.`);
+  }
+}
+
+// ===================== PASO DEL TIEMPO =====================
+function finEstacion() {
+  if (S.fin) return;
+  S.t++; S.ordenes = 2;
+
+  // 1. Producción y consumo
+  let comida = 0, madera = 0, oro = 0;
+  mias().forEach(r => {
+    const t = TERRENOS[r.tipo];
+    const k = (r.pob / 10) * (1 + 0.4 * (r.nivel - 1)) * (0.4 + r.leal / 170);
+    comida += t.f * k - r.pob * 0.2 - r.sold * 0.4;
+    madera += t.m * k * 0.5;
+    oro += t.o * k * 0.3;
+  });
+  if (S.t % 4 === 3) comida -= mias().length * 4;   // el invierno pega
+  [1, 2].forEach(n => { if (S.rel[n].trato > 0) oro += 6; });
+  S.comida = Math.round(S.comida + comida);
+  S.madera = Math.round(S.madera + madera);
+  S.oro = Math.round(S.oro + oro);
+  const hambre = S.comida < 0;
+  if (hambre) { S.comida = 0; noticia('Hay hambre en el reino.'); }
+
+  // 2. Población, lealtad y rebeliones
+  mias().forEach(r => {
+    let cambio = hambre ? -12 : 2;
+    if (!r.gob) cambio -= 6;                     // zona ocupada sin gobierno
+    cambio -= Math.floor(S.cansancio / 10);      // desgaste de guerra
+    r.leal = limitar(r.leal + cambio, 0, 100);
+    r.pob = limitar(r.pob + (hambre ? -3 : (r.leal > 50 ? 2 : 0)), 5, 50 * r.nivel);
+    if (r.leal < 35) noticia(`Protestas en ${r.nombre}.`);
+    if (r.leal < 20 && Math.random() < 0.5) {
+      if (r.capital) { S.fin = 'Tu pueblo te derrocó. 👑💨'; }
+      else { r.dueno = null; r.sold = 3; r.leal = 50; noticia(`¡Rebelión! ${r.nombre} se independiza.`); }
+    }
+  });
+  S.cansancio = Math.max(0, S.cansancio - 5);
+
+  turnoRivales();
+  curiosidad();
+
+  // 3. Victoria o derrota
+  if (!mias().some(r => r.capital)) S.fin = S.fin || 'Perdiste tu capital.';
+  else if (mias().length >= 7 && media() >= 60) S.fin = '🏆 Ganaste: un reino grande y en paz.';
+  if (S.fin) noticia(S.fin);
+  pintar();
+}
+
+// ===================== RIVALES =====================
+function turnoRivales() {
+  [1, 2].forEach(n => {
+    const p = S.rel[n];
+    const suyas = S.reg.filter(r => r.dueno === n);
+    if (!suyas.length) return;
+    if (p.tregua > 0) p.tregua--;
+    if (p.trato > 0) { p.trato--; p.afecto += 3; }
+    p.afecto = limitar(p.afecto + (S.fama < 40 ? -3 : 0), 0, 100);
+
+    // Entrenan tropas poco a poco, con un tope
+    const r = suyas[azar(suyas.length)];
+    if (r.sold < 25) r.sold += 1 + azar(2);
+
+    // Se expanden a tierras libres
+    const libres = suyas.flatMap(s => vecinos(s.id)).map(j => S.reg[j]).filter(x => x.dueno === null);
+    if (libres.length && Math.random() < 0.15) {
+      const x = libres[azar(libres.length)];
+      Object.assign(x, {dueno:n, leal:60, sold:4, pob:15});
+      noticia(`${PUEBLOS[n]} fundan un poblado en ${x.nombre}.`);
+    }
+
+    // Atacan si les caes mal y te ven débil
+    if (p.tregua || p.alianza || p.afecto >= 45 || Math.random() > 0.35) return;
+    for (const a of suyas) {
+      const v = vecinos(a.id).map(j => S.reg[j]).find(x => x.dueno === 0 && a.sold > x.sold * 1.3);
+      if (!v) continue;
+      Object.assign(v, {dueno:n, leal:30, capital:false, gob:true, sold:Math.ceil(a.sold / 2)});
+      a.sold = Math.floor(a.sold / 2);
+      noticia(`⚔️ ${PUEBLOS[n]} te arrebatan ${v.nombre}.`);
+      break;
+    }
+  });
+}
+
+// ===================== CURIOSIDADES DEL PUEBLO =====================
+function curiosidad() {
+  if (Math.random() > 0.3 || !mias().length) return;
+  const r = mias()[azar(mias().length)];
+  const eventos = [
+    [`Acusan de brujería a una curandera en ${r.nombre}.`, () => r.leal -= 6],
+    [`Hallan oro cerca de ${r.nombre}. (+20 oro)`, () => S.oro += 20],
+    [`Algo ataca el ganado en ${r.nombre}. (-10 comida)`, () => S.comida -= 10],
+    [`Un asesino ronda ${r.nombre}. La gente tiene miedo.`, () => r.leal -= 8],
+    [`Gran cosecha en ${r.nombre}. (+25 comida)`, () => S.comida += 25],
+    [`Un profeta reúne seguidores en ${r.nombre} y calma los ánimos.`, () => r.leal += 8]
+  ];
+  const [texto, efecto] = eventos[azar(eventos.length)];
+  efecto();
+  r.leal = limitar(r.leal, 0, 100);
+  S.comida = Math.max(0, S.comida);
+  noticia(texto);
+}
+
+// ===================== PANTALLA =====================
+const $ = id => document.getElementById(id);
+
+function pintar() {
+  $('stats').innerHTML = `<b>${ESTACIONES[S.t % 4]}, año ${Math.floor(S.t / 4) + 1}</b> · Órdenes: ${S.ordenes}<br>
+    🌽 ${S.comida} · 🪵 ${S.madera} · 🪙 ${S.oro}<br>
+    Fama ${S.fama} · Lealtad media ${media()} · Regiones ${mias().length}/7<br>
+    ${PUEBLOS[1]}: ${S.rel[1].afecto} afecto · ${PUEBLOS[2]}: ${S.rel[2].afecto} afecto`;
+
+  // Mapa: una figura por región
+  $('mapa').innerHTML = S.reg.map(r => {
+    const x = (r.id % 3) * 120, y = Math.floor(r.id / 3) * 100;
+    const color = r.dueno === null ? '#666' : COLORES[r.dueno];
+    const borde = r.id === sel ? 'style="stroke:#FFD34D;stroke-width:4"' : '';
+    return `<polygon data-id="${r.id}" fill="${color}" ${borde}
+        points="${x+8},${y+4} ${x+112},${y+8} ${x+116},${y+94} ${x+4},${y+96}"/>
+      <text x="${x+60}" y="${y+35}">${r.capital ? '👑 ' : ''}${r.nombre}</text>
+      <text x="${x+60}" y="${y+55}">${r.tipo} · N${r.nivel}</text>
+      <text x="${x+60}" y="${y+75}">⚔️${r.sold} ${r.dueno === 0 ? '❤️' + r.leal : ''}${r.gob ? '' : ' ⚠️'}</text>`;
+  }).join('');
+
+  // Panel de la región seleccionada
+  const r = S.reg[sel];
+  const panel = $('panel');
+  panel.innerHTML = `<b>${r.nombre}</b> (${r.tipo}) · ${r.dueno === null ? 'Libre' : PUEBLOS[r.dueno]}<br>
+    Habitantes ${r.pob} · Soldados ${r.sold}`;
+  if (S.fin) panel.innerHTML += `<br><b>${S.fin}</b>`;
+  else acciones(r).forEach(a => {
+    const b = document.createElement('button');
+    b.textContent = a.texto;
+    b.disabled = !a.puede || S.ordenes < 1;
+    b.onclick = () => { S.ordenes--; a.hacer(); pintar(); };
+    panel.appendChild(b);
+  });
+
+  $('log').innerHTML = S.log.map(t => `<li>${t}</li>`).join('');
+  try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch (e) {}   // guardado automático
+}
+
+$('mapa').onclick = e => { if (e.target.dataset.id !== undefined) { sel = +e.target.dataset.id; pintar(); } };
+$('fin').onclick = finEstacion;
+$('nuevo').onclick = () => { if (confirm('¿Borrar la partida actual?')) nueva(); };
+
+// Cargar partida guardada o empezar una
+try { S = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { S = null; }
+if (S) { sel = Math.max(0, S.reg.findIndex(r => r.dueno === 0)); pintar(); } else nueva();
+</script>
+</body>
+</html>
