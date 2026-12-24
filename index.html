@@ -5,27 +5,38 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Reino</title>
 <style>
-  *{box-sizing:border-box}
-  body{margin:0;background:#171a20;color:#eee;font-family:system-ui,sans-serif;font-size:13px}
-  main{max-width:600px;margin:auto}
-  #barra{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;position:sticky;top:0;background:#171a20;z-index:2}
-  .c{background:#262a33;border-radius:8px;padding:4px;text-align:center}
-  .c b{display:block;font-size:14px}
-  .c small{color:#9aa}
-  #envoltura{position:relative}
-  canvas{display:block;width:100%;height:52vh;touch-action:none;background:#2b5c7a}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{background:#14120f;color:#f3ead7;font-family:system-ui,sans-serif;font-size:13px;-webkit-user-select:none;user-select:none}
+  main{max-width:600px;margin:auto;height:100vh;height:100dvh;display:flex;flex-direction:column}
+  #barra{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;padding:4px;background:linear-gradient(#3a2b1c,#241b12);border-bottom:2px solid #c9a24b}
+  .c{background:#0006;border-radius:8px;padding:2px 4px;text-align:center;white-space:nowrap}
+  .c b{font-size:14px;margin-left:3px}
+  .c small{display:block;color:#bfae8a;font-size:10px}
+  #envoltura{position:relative;flex:1;min-height:0}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
   #zoom{position:absolute;right:6px;top:6px;display:flex;flex-direction:column;gap:6px}
-  #zoom button{width:38px;height:38px;font-size:18px;margin:0}
-  #aviso{position:absolute;left:6px;right:50px;top:6px;background:#000c;border-radius:8px;padding:8px;display:none;pointer-events:none}
-  .fila{display:flex;gap:4px;padding:4px 6px}
-  button{background:#3d4452;color:#fff;border:0;border-radius:8px;padding:9px;width:100%;font-size:13px;margin:2px 0}
-  button:disabled{opacity:.4}
-  button.on{background:#b8891d}
-  #panel{padding:4px 8px 30px;line-height:1.5}
-  .t{background:#262a33;border-radius:10px;padding:8px;margin:6px 0}
-  .mal{border-left:4px solid #e5533d}
+  #zoom button{width:40px;height:40px;font-size:19px;border-radius:50%}
+  #tiempo{position:absolute;left:6px;bottom:6px;display:flex;gap:4px}
+  #tiempo button{width:44px;height:38px;font-size:15px;border-radius:19px}
+  #fecha{position:absolute;right:6px;bottom:6px;background:#000a;border-radius:14px;padding:6px 12px;pointer-events:none}
+  #aviso{position:absolute;left:6px;right:54px;top:6px;background:#2a2016ee;border:1px solid #c9a24b;border-radius:10px;padding:8px;display:none;pointer-events:none}
+  #hoja{height:36%;display:flex;flex-direction:column;background:#211b14;border-top:2px solid #c9a24b}
+  #panel{flex:1;overflow-y:auto;padding:6px 8px 12px;line-height:1.45;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  #pestanas{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:#16120d}
+  button{background:linear-gradient(#5a4a33,#3d3122);color:#fff6e0;border:1px solid #8a7340;border-radius:10px;padding:8px 4px;font:inherit;touch-action:manipulation;cursor:pointer}
+  button:active{transform:scale(.95);filter:brightness(1.4)}
+  button:disabled{opacity:.45;filter:grayscale(.8)}
+  button.on{background:linear-gradient(#e0b040,#a5761a);color:#1c1408;font-weight:700}
+  .i{display:block;font-size:20px;line-height:1.2}
+  .rejilla{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
+  .rejilla button{min-height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .rejilla small{color:#e5d3a8;font-size:11px}
+  .t{background:#322819;border:1px solid #5c4a2a;border-radius:10px;padding:8px;margin:0 0 6px}
+  .mal{border-color:#e5533d;border-left-width:5px}
   #evento{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:20px;z-index:9}
-  #evento div{background:#2a2e38;border-radius:12px;padding:14px;max-width:360px;width:100%;line-height:1.5}
+  #evento .caja{background:#2e2417;border:2px solid #c9a24b;border-radius:14px;padding:14px;max-width:360px;width:100%;line-height:1.5}
+  #evento button{width:100%;margin-top:8px;padding:12px}
 </style>
 </head>
 <body>
@@ -34,24 +45,27 @@
   <div id="envoltura">
     <canvas id="lienzo"></canvas>
     <div id="aviso"></div>
-    <div id="zoom"><button data-a="zoom:1.3">+</button><button data-a="zoom:0.77">−</button><button data-a="centrar">⌂</button></div>
+    <div id="zoom"><button data-a="zoom:1.3">+</button><button data-a="zoom:0.77">−</button><button data-a="centrar">🏰</button></div>
+    <div id="tiempo"></div>
+    <div id="fecha"></div>
   </div>
-  <div class="fila" id="tiempo"></div>
-  <div class="fila" id="pestanas"></div>
-  <div id="panel"></div>
+  <div id="hoja">
+    <div id="panel"></div>
+    <div id="pestanas"></div>
+  </div>
 </main>
-<div id="evento"><div></div></div>
+<div id="evento"></div>
 
 <script>
 // ============================ DATOS ============================
 const N = 10;                       // mapa de 10 x 10 = 100 zonas
 const L = 100;                      // tamaño de cada zona en el mundo
 const TERRENOS = {                  // f comida, m madera, o oro, d defensa
-  Valle:   {f:5,m:2,o:1,d:1.0,color:'#7fa650'},
-  Bosque:  {f:3,m:5,o:1,d:1.2,color:'#4d7c46'},
-  Costa:   {f:4,m:2,o:3,d:1.0,color:'#b9a96a'},
-  Sierra:  {f:2,m:2,o:4,d:1.5,color:'#8b8178'},
-  Desierto:{f:2,m:1,o:4,d:1.1,color:'#d0a95c'}
+  Valle:   {f:5,m:2,o:1,d:1.0,color:'#8cbb4e'},
+  Bosque:  {f:3,m:5,o:1,d:1.2,color:'#3f8a4a'},
+  Costa:   {f:4,m:2,o:3,d:1.0,color:'#d9c57c'},
+  Sierra:  {f:2,m:2,o:4,d:1.5,color:'#a09486'},
+  Desierto:{f:2,m:1,o:4,d:1.1,color:'#e6b95f'}
 };
 const COLORES = ['#19d39a','#9b8cff','#ff7a45','#ff5c8a','#40b4ff','#ffd23f'];
 const REINOS  = ['Tu reino','Norvia','Kareth','Solmar','Ulven','Dorada'];
@@ -329,7 +343,7 @@ function texto(t,x,y,tam,color='#fff') { ctx.font=`bold ${tam}px system-ui`; ctx
 
 function paisaje(z,x,y,t) {                       // adornos según el terreno
   const v = Math.sin(t/600 + z.i)*1.5;
-  if (z.tipo==='Bosque') [[-32,-18],[30,-22],[34,20],[-28,26]].forEach(([a,b])=>{ rect(x+a-1,y+b,3,7,'#5b3a21'); forma([[x+a-9,y+b+2],[x+a+v,y+b-16],[x+a+9,y+b+2]],'#24532b'); });
+  if (z.tipo==='Bosque') [[-32,-18],[30,-22],[34,20],[-28,26],[-12,-30],[8,-34],[40,0],[-40,4]].forEach(([a,b])=>{ rect(x+a-1,y+b,3,7,'#5b3a21'); forma([[x+a-9,y+b+2],[x+a+v,y+b-16],[x+a+9,y+b+2]],'#24532b'); });
   if (z.tipo==='Sierra') [[-28,-14],[26,-20]].forEach(([a,b])=>{ forma([[x+a-18,y+b+10],[x+a,y+b-20],[x+a+18,y+b+10]],'#5f5750'); forma([[x+a-6,y+b-10],[x+a,y+b-20],[x+a+6,y+b-10]],'#fff'); });
   if (z.tipo==='Valle') for(let k=0;k<5;k++) rect(x-38+k*7+v,y+22,2,10,'#e8cf5a');
   if (z.tipo==='Costa') { ctx.strokeStyle='#dff4ff'; ctx.lineWidth=2; for(let k=0;k<2;k++){ ctx.beginPath(); for(let a=-35;a<=35;a+=7){ const py=y+28+k*8+Math.sin(a/8+t/300)*3; a===-35?ctx.moveTo(x+a,py):ctx.lineTo(x+a,py);} ctx.stroke(); } }
@@ -340,6 +354,7 @@ function casa(x,y,w,h,techo) { rect(x-w/2,y-h,w,h,'#f2e3c6'); forma([[x-w/2-3,y-
 
 function poblado(z,x,y,t) {                       // aldea, pueblo o ciudad
   const col = COLORES[z.d];
+  ctx.fillStyle='#0004'; ctx.beginPath(); ctx.ellipse(x+3,y+11,z.niv*12+4,7,0,0,7); ctx.fill();
   if (z.niv===1) casa(x,y+8,18,11,col);
   if (z.niv===2) { casa(x-13,y+8,17,13,col); casa(x+11,y+10,19,11,col); casa(x,y-2,13,10,col); }
   if (z.niv===3) { rect(x-20,y-10,40,20,'#c9c3b8'); [-22,14].forEach(a=>{ rect(x+a,y-24,9,34,'#ddd7cc'); forma([[x+a-2,y-24],[x+a+4,y-36],[x+a+11,y-24]],col); });
@@ -357,21 +372,70 @@ function soldado(x,y,color,paso) {
   rect(x-3,y+2,2,4+paso,'#222'); rect(x+1,y+2,2,4-paso,'#222'); rect(x+5,y-14,1.5,18,'#ddd');
 }
 
+// Bordes ondulados: cada lado se parte igual desde las dos zonas vecinas
+function borde(a, b) {
+  const al = a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
+  const [p,q] = al ? [b,a] : [a,b];
+  const dx = q[0]-p[0], dy = q[1]-p[1], n = Math.hypot(dx,dy) || 1;
+  const pts = [0.25,0.5,0.75].map(f => {
+    const r = Math.sin((p[0]+q[0])*12.9 + (p[1]+q[1])*7.7 + f*31) * 7;
+    return [p[0]+dx*f - dy/n*r, p[1]+dy*f + dx/n*r];
+  });
+  return al ? pts.reverse() : pts;
+}
+const contornos = new WeakMap();
+function contorno(z) {
+  if (!contornos.has(z)) contornos.set(z, z.esquinas.flatMap((p,i) => [p, ...borde(p, z.esquinas[(i+1)%4])]));
+  return contornos.get(z);
+}
+function trazar(pts) { ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p)); ctx.closePath(); }
+
 function dibujar(t) {
   const W = lienzo.clientWidth, H = lienzo.clientHeight, dpr = window.devicePixelRatio||1;
   if (lienzo.width !== Math.round(W*dpr) || lienzo.height !== Math.round(H*dpr)) { lienzo.width=Math.round(W*dpr); lienzo.height=Math.round(H*dpr); }
-  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.fillStyle='#2b5c7a'; ctx.fillRect(0,0,W,H);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const mar = ctx.createLinearGradient(0,0,0,H); mar.addColorStop(0,'#2f7fa8'); mar.addColorStop(1,'#163f5e');
+  ctx.fillStyle = mar; ctx.fillRect(0,0,W,H);
   ctx.translate(W/2,H/2); ctx.scale(cam.z,cam.z); ctx.translate(-cam.x,-cam.y);
+  // Olas
+  ctx.strokeStyle='#ffffff22'; ctx.lineWidth=3;
+  for (let y=-240;y<N*L+260;y+=70) for (let x=-260;x<N*L+260;x+=110) {
+    if (x>-30 && x<N*L && y>0 && y<N*L) continue;
+    const o = Math.sin(t/700+x+y)*8; ctx.beginPath(); ctx.arc(x+o,y,12,Math.PI*1.15,Math.PI*1.85); ctx.stroke(); }
+  // Sombra y playa de la isla
+  ctx.lineJoin='round';
+  S.z.forEach(z => { if (z.i<N||z.i>=N*N-N||z.i%N===0||z.i%N===N-1) { trazar(contorno(z)); ctx.strokeStyle='#f2dfa6'; ctx.lineWidth=18; ctx.stroke(); } });
   const visibles = S.z.filter(z => { const [x,y]=centro(z); return Math.abs(x-cam.x)<W/cam.z/2+L && Math.abs(y-cam.y)<H/cam.z/2+L; });
+  const invierno = Math.floor(S.dia/30)%4 === 3;
   visibles.forEach(z => {
-    forma(z.esquinas, TERRENOS[z.tipo].color);
-    if (z.d!==null) forma(z.esquinas, COLORES[z.d]+'55');
-    ctx.strokeStyle = z.d===null ? '#0004' : COLORES[z.d]; ctx.lineWidth = z.d===null?1:3; ctx.stroke();
+    const [x,y] = centro(z);
+    trazar(contorno(z));
+    const luz = ctx.createRadialGradient(x-20,y-25,5,x,y,80);
+    luz.addColorStop(0, TERRENOS[z.tipo].color); luz.addColorStop(1, TERRENOS[z.tipo].color+'bb');
+    ctx.fillStyle='#4a5a30'; ctx.fill(); ctx.fillStyle=luz; ctx.fill();
+    // Manchas de pasto, arena o piedra
+    for (let k=0;k<14;k++) circulo(x+Math.sin(z.i*7+k*2.4)*40, y+Math.cos(z.i*3+k*4.1)*40, 2+k%3, k%2?'#ffffff1c':'#0000001c');
+    if (invierno) { ctx.fillStyle='#ffffff44'; trazar(contorno(z)); ctx.fill(); }
+    if (z.d!==null) { ctx.fillStyle=COLORES[z.d]+'40'; trazar(contorno(z)); ctx.fill(); }
+    trazar(contorno(z)); ctx.strokeStyle='#00000035'; ctx.lineWidth=1.5; ctx.stroke();
   });
+  // Fronteras: solo donde cambia el dueño
+  visibles.forEach(z => { if (z.d===null) return;
+    const c = [z.i-N, z.i%N<N-1?z.i+1:-1, z.i+N, z.i%N?z.i-1:-1];
+    c.forEach((j,k) => { if (S.z[j] && S.z[j].d===z.d) return;
+      const a=z.esquinas[k], b=z.esquinas[(k+1)%4];
+      ctx.beginPath(); ctx.moveTo(...a); borde(a,b).forEach(p=>ctx.lineTo(...p)); ctx.lineTo(...b);
+      ctx.strokeStyle='#0008'; ctx.lineWidth=7; ctx.stroke(); ctx.strokeStyle=COLORES[z.d]; ctx.lineWidth=4; ctx.stroke(); });
+  });
+  // Caminos entre tus zonas
+  ctx.strokeStyle='#8a6a45'; ctx.lineWidth=5; ctx.setLineDash([9,6]);
+  visibles.forEach(z => { if (z.d===null) return; [z.i%N<N-1?z.i+1:-1, z.i+N].forEach(j => { if (S.z[j]?.d!==z.d) return;
+    const a=centro(z), b=centro(S.z[j]); ctx.beginPath(); ctx.moveTo(a[0],a[1]+14); ctx.lineTo(b[0],b[1]+14); ctx.stroke(); }); });
+  ctx.setLineDash([]);
   visibles.forEach(z => {
     const [x,y]=centro(z); paisaje(z,x,y,t);
     if (z.d!==null) poblado(z,x,y,t);
-    if (cam.z>0.55) { texto(z.nombre,x,y+36,12); if (z.sol) texto('⚔️'+Math.round(z.sol),x,y+49,11,'#ffe9a8'); }
+    if (cam.z>0.55) { texto(z.nombre,x,y+36,12); if (z.sol && (z.d!==null || z.i===sel)) texto('⚔️'+Math.round(z.sol),x,y+49,11,'#ffe9a8'); }
   });
   const s = S.z[sel]; ctx.strokeStyle='#fff'; ctx.lineWidth=4; ctx.setLineDash([10,6]); ctx.lineDashOffset=-t/60;
   ctx.beginPath(); s.esquinas.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p)); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
@@ -388,6 +452,8 @@ function dibujar(t) {
     if (m.tipo==='colonos') { rect(x-10,y-10,20,10,'#8a5a30'); forma([[x-10,y-10],[x,y-22],[x+10,y-10]],'#fff'); circulo(x-6,y+2,4,'#222'); circulo(x+6,y+2,4,'#222'); }
     else { for(let k=0;k<lim(Math.ceil(m.n/4),1,9);k++) soldado(x-14+(k%3)*14, y-8+Math.floor(k/3)*14, COLORES[m.d], k%2?paso:-paso); texto(m.n,x,y-26,13); }
   });
+  for (let k=0;k<7;k++) { const x=((t/90+k*230)%(N*L+400))-200, y=(k*317)%(N*L);
+    ctx.fillStyle='#ffffff2e'; ctx.beginPath(); ctx.arc(x,y,24,0,7); ctx.arc(x+26,y-10,30,0,7); ctx.arc(x+56,y,22,0,7); ctx.fill(); }
   chispas = chispas.filter(c => c.hasta > Date.now());
   chispas.forEach(c => { const [x,y]=centro(S.z[c.i]);
     for(let k=0;k<10;k++){ const g=k*0.63+t/90, r=12+((t/6+k*9)%34); circulo(x+Math.cos(g)*r,y+Math.sin(g)*r,3.5,k%2?'#ffd23f':'#ff5a36'); }
@@ -397,67 +463,103 @@ function dibujar(t) {
 // ============================ PANELES ============================
 const $ = id => document.getElementById(id);
 const cache = {};
-function html(id, h) { if (cache[id] !== h) { cache[id] = h; $(id).innerHTML = h; } }
+function html(id, h) {
+  if (cache[id] === h) return;
+  cache[id] = h;
+  const nuevo = document.createElement('div'); nuevo.innerHTML = h;
+  parchar($(id), nuevo);
+}
+// Cambia solo lo que es distinto y conserva los botones que ya existen
+function parchar(viejo, nuevo) {
+  const a = [...viejo.childNodes], b = [...nuevo.childNodes];
+  b.forEach((n, i) => {
+    const v = a[i];
+    if (!v) viejo.appendChild(n);
+    else if (v.nodeName !== n.nodeName || (v.dataset && v.dataset.a !== n.dataset.a)) viejo.replaceChild(n, v);
+    else if (n.nodeType === 3) { if (v.nodeValue !== n.nodeValue) v.nodeValue = n.nodeValue; }
+    else {
+      [...v.attributes].forEach(x => { if (!n.hasAttribute(x.name)) v.removeAttribute(x.name); });
+      [...n.attributes].forEach(x => { if (v.getAttribute(x.name) !== x.value) v.setAttribute(x.name, x.value); });
+      parchar(v, n);
+    }
+  });
+  a.slice(b.length).forEach(v => v.remove());
+}
 const boton = (a, t, ok=true) => `<button data-a="${a}" ${ok?'':'disabled'}>${t}</button>`;
+const ICONOS = {comida:'🌽', madera:'🪵', oro:'🪙', saber:'📜'};
+// Tarjeta de acción: icono, nombre y costo. Si no se puede, dice por qué.
+function tarjeta(a, ico, nombre, costo={}, ok=true, motivo='') {
+  const falta = Object.keys(costo).filter(k => S[k] < costo[k]);
+  const precio = Object.entries(costo).map(([k,v]) => v+' '+ICONOS[k]).join(' ');
+  const nota = !ok ? motivo : falta.length ? 'Falta '+falta.join(', ')+' · '+precio : precio || motivo;
+  return boton(a, `<span class="i">${ico}</span>${nombre}<small>${nota}</small>`, ok && !falta.length);
+}
 
 function panelZona() {
   const z = S.z[sel], junto = fuerteJunto(z);
-  let h = `<div class="t ${z.d===0&&z.leal<35?'mal':''}"><b>${z.nombre}</b> · ${z.tipo} · ${z.d===null?'Libre':REINOS[z.d]}<br>
-    Cultura: ${CULTURAS[Math.abs(z.cultura)]} · ${['','Aldea','Pueblo','Ciudad'][z.niv]}<br>
-    👥 ${Math.round(z.pob)} · ⚔️ ${Math.round(z.sol)} ${z.d===0?'· ❤️ '+Math.round(z.leal):''} ${z.lider?'<br>Líder: '+z.lider.nombre:''}</div>`;
+  let h = `<div class="t ${z.d===0&&z.leal<35?'mal':''}" style="border-top:4px solid ${z.d===null?'#888':COLORES[z.d]}">
+    <b>${z.cap?'👑 ':''}${z.nombre}</b> · ${z.tipo} · ${z.d===null?'Libre':REINOS[z.d]}<br>
+    ${['','🛖 Aldea','🏘️ Pueblo','🏰 Ciudad'][z.niv]} · Cultura: ${CULTURAS[Math.abs(z.cultura)]}<br>
+    👥 ${Math.round(z.pob)} · ⚔️ ${Math.round(z.sol)}${z.d===0?' · ❤️ '+Math.round(z.leal):''}${z.lider?' · Líder: '+z.lider.nombre:''}</div>`;
   S.obras.filter(o=>o.i===z.i).forEach(o => h += `<div class="t">🔨 ${o.tipo==='nivel'?'Construyendo':'Entrenando'}: faltan ${o.dur-o.t} días</div>`);
+  let c = '';
   if (z.d === 0) {
-    if (!z.gobn) h += boton('gobLocal','Gobernador local (+20 lealtad)') + boton('gobTuyo','Gobernador tuyo (+5 lealtad, +30 oro)');
-    if (!z.cap && !z.resuelta) h += boton('respetar','Respetar su cultura (+12 lealtad)') + boton('mezclar','Mezclar culturas (25 📜, da 60 📜)') + boton('imponer','Imponer la tuya (-18 lealtad)');
-    if (z.niv<3) h += boton('mejorar', `🔨 Mejorar (${z.niv===1?'60 🪵 30 🪙':'150 🪵 100 🪙'})`);
-    h += boton('reclutar','🛡️ Reclutar 10 (20 🌽 10 🪙)', z.pob>=15) + boton('justicia','⚖️ Juzgado (20 🪙, sube lealtad)');
-    h += boton('reforzar','Traer tropas de la zona vecina', !!junto);
+    if (!z.gobn) c += tarjeta('gobLocal','🧑‍🌾','Gobernador local',{},true,'+20 lealtad') + tarjeta('gobTuyo','🎩','Gobernador tuyo',{},true,'+5 lealtad, +30 🪙');
+    const obra = S.obras.some(o=>o.i===z.i&&o.tipo==='nivel');
+    c += tarjeta('mejorar','🔨','Mejorar', z.niv===1?{madera:60,oro:30}:{madera:150,oro:100}, z.niv<3&&!obra, obra?'En obra':'Nivel máximo');
+    c += tarjeta('reclutar','🛡️','Reclutar 10',{comida:20,oro:10}, z.pob>=15, 'Falta gente');
+    c += tarjeta('justicia','⚖️','Juzgado',{oro:20});
+    c += tarjeta('reforzar','🚩','Traer tropas',{}, !!junto&&junto.sol>=2, junto?'Sin soldados cerca':'Sin zona vecina') ;
+    if (!z.cap && !z.resuelta) c += tarjeta('respetar','🤲','Respetar cultura',{},true,'+12 lealtad') + tarjeta('mezclar','🎎','Mezclar culturas',{saber:25}) + tarjeta('imponer','📢','Imponer la tuya',{},true,'-18 lealtad');
   } else if (z.d === null) {
-    h += boton('colonizar','🛒 Colonizar (40 🌽 30 🪵)', !!junto && !viajaA(z.i));
-    if (!junto) h += '<p>Solo puedes colonizar junto a tu territorio.</p>';
+    c += tarjeta('colonizar','🛒','Colonizar',{comida:40,madera:30}, !!junto&&!viajaA(z.i), junto?'Ya van en camino':'Debe tocar tu reino');
   } else {
-    h += boton('atacar','⚔️ Atacar (30 🌽)', !!junto);
-    if (!junto) h += '<p>Solo puedes atacar zonas vecinas a las tuyas.</p>';
+    c += tarjeta('atacar','⚔️','Atacar',{comida:30}, !!junto&&junto.sol>=6, junto?'Faltan 6 soldados cerca':'Debe tocar tu reino');
+    c += boton('tab:Diplomacia','<span class="i">🤝</span>Negociar<small>'+REINOS[z.d]+'</small>');
   }
-  return h;
+  return h + `<div class="rejilla">${c}</div>`;
 }
 
 function panelGobierno() {
-  let h = `<div class="t">Gobierno: <b>${S.gob}</b> · Fama ${Math.round(S.fama)} · Desgaste ${Math.round(S.cansancio)}<br>Cambiar cuesta 80 🪙</div>`;
-  h += Object.keys(GOBIERNOS).map(g => boton('gobierno:'+g, g, g!==S.gob)).join('');
+  let h = `<div class="t">Gobierno: <b>${S.gob}</b> · Fama ${Math.round(S.fama)} · Desgaste ${Math.round(S.cansancio)}</div><div class="rejilla">`;
+  const ic = {'Monarquía':'👑','Consejo':'👥','República':'🏛️','Mando militar':'🪖'};
+  h += Object.keys(GOBIERNOS).map(g => tarjeta('gobierno:'+g, ic[g], g, g===S.gob?{}:{oro:80}, g!==S.gob, 'Actual')).join('') + '</div>';
   for (const c in CARGOS) { const m = S.cab[c];
     h += `<div class="t ${m.leal<30?'mal':''}"><b>${c}</b>: ${m.nombre} (${CARGOS[c]})<br>Habilidad ${m.hab} · Lealtad ${m.leal}${m.leal<30?' · ⚠️ no está trabajando':''}
-      ${boton('cambiar:'+c,'Reemplazar (50 🪙)')}</div>`; }
+      <div class="rejilla">${tarjeta('cambiar:'+c,'🔁','Reemplazar',{oro:50})}</div></div>`; }
   return h;
 }
 
 function panelDiplomacia() {
   let h = '';
+  const mio = zonas(0).reduce((s,x)=>s+x.sol,0);
   for (let d = 1; d < 6; d++) { const p = S.rel[d], n = zonas(d).length; if (!n) continue;
-    h += `<div class="t" style="border-left:4px solid ${COLORES[d]}"><b>${REINOS[d]}</b> · ${n} zonas · afecto ${Math.round(p.afecto)}<br>
+    h += `<div class="t" style="border-left:5px solid ${COLORES[d]}"><b>${REINOS[d]}</b> · ${n} zonas · afecto ${Math.round(p.afecto)}<br>
       ${p.alianza?'🤝 Aliado ':''}${p.boda?'💍 Familia ':''}${p.trato?'🛒 Comercio ':''}${p.tregua?'🕊️ Tregua ':''}${p.tributo?'💰 Te paga tributo':''}
-      <div class="fila">${boton('comercio:'+d,'Comercio 20🪙',!p.trato)}${boton('regalo:'+d,'Regalo 40🪙')}${boton('tregua:'+d,'Tregua 30🪙',!p.tregua)}</div>
-      <div class="fila">${boton('alianza:'+d,'Alianza',!p.alianza)}${boton('boda:'+d,'Boda 100🪙',p.alianza&&!p.boda)}${boton('tributo:'+d,'Exigir tributo',!p.tributo)}</div></div>`; }
-  return h;
+      <div class="rejilla">${tarjeta('comercio:'+d,'🛒','Comercio',{oro:20},!p.trato,'Activo')}${tarjeta('regalo:'+d,'🎁','Regalo',{oro:40})}
+      ${tarjeta('tregua:'+d,'🕊️','Tregua',{oro:30},!p.tregua,'Vigente')}${tarjeta('alianza:'+d,'🤝','Alianza',{},!p.alianza&&p.trato&&p.afecto>=70,p.alianza?'Ya son aliados':'Afecto 70 y comercio')}
+      ${tarjeta('boda:'+d,'💍','Boda real',{oro:100},p.alianza&&!p.boda,p.boda?'Hecha':'Requiere alianza')}${tarjeta('tributo:'+d,'💰','Exigir tributo',{},!p.tributo,'Ya paga')}</div></div>`; }
+  return h || '<div class="t">No quedan rivales.</div>';
 }
 
-const panelSaber = () => Object.entries(INVENTOS).map(([n,[t,c]]) =>
-  boton('inventar:'+n, `${S.inventos.includes(n)?'✅ ':''}${n}: ${t} (${c} 📜)`, !S.inventos.includes(n))).join('');
+const panelSaber = () => '<div class="rejilla">' + Object.entries(INVENTOS).map(([n,[t,c]]) =>
+  tarjeta('inventar:'+n, {Riego:'💧',Aserraderos:'🪚',Acero:'🗡️',Escritura:'✒️'}[n], n+': '+t, S.inventos.includes(n)?{}:{saber:c}, !S.inventos.includes(n), '✅ Descubierto')).join('') + '</div>';
 const panelCronica = () => S.log.map(t=>`<div class="t">${t}</div>`).join('') + boton('nueva','Nueva partida');
 
 function paneles() {
   const r = produccion(), mias = zonas(0);
   const c = (ico,v,x) => `<div class="c">${ico}<b>${Math.floor(v)}</b><small>${x}</small></div>`;
   const tasa = v => (v>=0?'+':'') + v.toFixed(1) + '/día';
-  html('barra', c('🌽 Comida',S.comida,tasa(r.comida)) + c('🪵 Madera',S.madera,tasa(r.madera)) + c('🪙 Oro',S.oro,tasa(r.oro)) + c('📜 Saber',S.saber,tasa(r.saber))
-    + c('👥 Gente',mias.reduce((a,z)=>a+z.pob,0),'') + c('⚔️ Ejército',mias.reduce((a,z)=>a+z.sol,0),'') + c('🗺️ Zonas',mias.length,'meta 35')
-    + c('❤️ Lealtad',mias.reduce((a,z)=>a+z.leal,0)/(mias.length||1),'meta 60'));
-  html('tiempo', [[0,'⏸ Pausa'],[1,'▶ Normal'],[3,'⏩ Rápido']].map(([v,t])=>`<button data-a="vel:${v}" class="${velocidad===v?'on':''}">${t}</button>`).join(''));
-  html('pestanas', ['Zona','Gobierno','Diplomacia','Saber','Crónica'].map(p=>`<button data-a="tab:${p}" class="${pestana===p?'on':''}">${p}</button>`).join(''));
-  html('panel', (S.fin?`<div class="t mal"><b>${S.fin}</b></div>`:`<p>${fecha()}</p>`) +
+  html('barra', c('🌽',S.comida,tasa(r.comida)) + c('🪵',S.madera,tasa(r.madera)) + c('🪙',S.oro,tasa(r.oro)) + c('📜',S.saber,tasa(r.saber))
+    + c('👥',mias.reduce((a,z)=>a+z.pob,0),'gente') + c('⚔️',mias.reduce((a,z)=>a+z.sol,0),'ejército') + c('🗺️',mias.length,'zonas de 35')
+    + c('❤️',mias.reduce((a,z)=>a+z.leal,0)/(mias.length||1),'lealtad (60)'));
+  html('tiempo', [[0,'⏸'],[1,'▶'],[3,'⏩']].map(([v,t])=>`<button data-a="vel:${v}" class="${velocidad===v?'on':''}">${t}</button>`).join(''));
+  html('pestanas', [['Zona','📍'],['Gobierno','👑'],['Diplomacia','🤝'],['Saber','📜'],['Crónica','📯']].map(([p,i])=>`<button data-a="tab:${p}" class="${pestana===p?'on':''}"><span class="i">${i}</span>${p}</button>`).join(''));
+  html('panel', (S.fin?`<div class="t mal"><b>${S.fin}</b></div>`:'') +
     ({Zona:panelZona, Gobierno:panelGobierno, Diplomacia:panelDiplomacia, Saber:panelSaber, 'Crónica':panelCronica}[pestana])());
+  html('fecha', fecha());
   const ev = $('evento');
-  if (S.evento) { const [t,a,b] = datosEvento(); ev.style.display='flex'; html('evento', `<div><p><b>📯 Heraldo</b><br>${t}</p>${boton('decidir:1',a[0])}${boton('decidir:2',b[0])}</div>`); }
+  if (S.evento) { const [t,a,b] = datosEvento(); ev.style.display='flex'; html('evento', `<div class="caja"><p><b>📯 Heraldo</b><br>${t}</p>${boton('decidir:1',a[0])}${boton('decidir:2',b[0])}</div>`); }
   else { ev.style.display='none'; delete cache.evento; }
   if (Date.now() > avisoHasta) $('aviso').style.display='none';
 }
@@ -466,6 +568,9 @@ function paneles() {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const [a, arg] = b.dataset.a.split(':');
+  if (b.disabled) return;
+  if (a!=='tab' && a!=='zoom') avisoHasta = 0;
+  if (a==='tab') $('panel').scrollTop = 0;
   if (a==='zoom') cam.z = lim(cam.z*+arg, 0.3, 2.2);
   else if (a==='centrar') centrar();
   else if (a==='vel') velocidad = +arg;
@@ -493,7 +598,7 @@ lienzo.onpointerup = e => {
   const x = (e.clientX-r.left-r.width/2)/cam.z+cam.x, y = (e.clientY-r.top-r.height/2)/cam.z+cam.y;
   // Punto dentro de polígono
   const z = S.z.find(z => { let d=false; z.esquinas.forEach((p,i)=>{ const q=z.esquinas[(i+3)%4]; if ((p[1]>y)!==(q[1]>y) && x < (q[0]-p[0])*(y-p[1])/(q[1]-p[1])+p[0]) d=!d; }); return d; });
-  if (z) { sel = z.i; pestana = 'Zona'; paneles(); }
+  if (z) { sel = z.i; pestana = 'Zona'; $('panel').scrollTop = 0; paneles(); }
 };
 
 // ============================ ARRANQUE Y RELOJ ============================
