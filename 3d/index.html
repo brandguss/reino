@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Reino 3D</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#101820;color:#f6ecd6;font:14px system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+  canvas{display:block;touch-action:none}
+  #capa{position:fixed;inset:0;pointer-events:none}
+  #recursos{position:fixed;top:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px}
+  .c{background:linear-gradient(#3b2c1bee,#231a10ee);border:1px solid #c9a24b;border-radius:9px;padding:5px 11px;font-weight:700;white-space:nowrap}
+  #lado{position:fixed;top:52px;right:8px;bottom:8px;width:270px;overflow-y:auto;background:#1d160eee;border:2px solid #c9a24b;border-radius:12px;padding:8px}
+  button{display:grid;grid-template-columns:34px 1fr;align-items:center;gap:0 6px;width:100%;margin:0 0 6px;text-align:left;background:linear-gradient(#5d4b32,#3b2f20);color:#fff6e0;border:1px solid #8a7340;border-radius:9px;padding:7px 8px;font:inherit;cursor:pointer}
+  button:hover{filter:brightness(1.25)}
+  button:active{transform:scale(.97)}
+  button i{grid-row:1/span 2;font-style:normal;font-size:22px;text-align:center}
+  button small{color:#e2cf9f;font-size:11px}
+  button.no{opacity:.45}
+  button.on{background:linear-gradient(#e0b040,#a5761a);color:#1c1408}
+  button.on small{color:#1c1408}
+  h3{margin:6px 0;color:#e8c46a;font-size:14px}
+  .t{background:#322819;border:1px solid #5c4a2a;border-radius:9px;padding:8px;margin:0 0 7px;line-height:1.45}
+  .barra{height:8px;background:#0008;border-radius:4px;overflow:hidden;margin-top:4px}.barra b{display:block;height:100%;background:#7ddc5a}
+  #mini{position:fixed;left:8px;bottom:8px;width:220px;height:190px;border:2px solid #c9a24b;border-radius:10px;background:#000;cursor:crosshair}
+  #controles{position:fixed;left:236px;bottom:8px;display:flex;gap:5px}
+  #controles button{display:block;width:auto;min-width:42px;margin:0;text-align:center;padding:8px 10px}
+  #aviso{position:fixed;top:56px;left:50%;transform:translateX(-50%);max-width:min(560px,92vw);background:#2a2016f2;border:1px solid #c9a24b;border-radius:10px;padding:9px 16px;display:none;text-align:center;pointer-events:none}
+  #menu{position:fixed;inset:0;background:radial-gradient(#2c3f2acc,#0b0f0aee);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+  #menu .caja{background:#211a11;border:2px solid #c9a24b;border-radius:16px;padding:18px;width:min(520px,100%);max-height:100%;overflow:auto}
+  #menu h1{margin:0 0 4px;color:#ffd86b;font-size:30px}
+  @media (max-width:760px){
+    #lado{top:auto;left:8px;width:auto;height:36%;right:8px}
+    #mini{width:116px;height:100px;bottom:calc(36% + 14px)}
+    #controles{left:132px;bottom:calc(36% + 14px);flex-wrap:wrap;max-width:60vw}
+    .c{padding:3px 7px;font-size:12px}
+    #aviso{top:74px}
+  }
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<canvas id="vista"></canvas>
+<canvas id="capa"></canvas>
+<div id="recursos"></div>
+<div id="aviso"></div>
+<div id="lado"></div>
+<canvas id="mini" width="220" height="190"></canvas>
+<div id="controles"></div>
+<div id="menu"><div class="caja"><h1>🏰 Reino 3D</h1><div id="menucuerpo">Cargando el mundo…</div></div></div>
+<script type="module" src="./juego.js"></script>
+</body>
+</html>

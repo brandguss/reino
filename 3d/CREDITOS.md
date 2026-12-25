@@ -1,0 +1,4 @@
+# Créditos
+
+- Modelos y animaciones: KayKit (Medieval Hexagon Pack y Character Pack: Adventurers) de Kay Lousberg, licencia CC0. Ver `assets/LICENCIA-KayKit.txt`.
+- Motor 3D: Three.js, licencia MIT. Ver `lib/LICENSE-three.txt`.
