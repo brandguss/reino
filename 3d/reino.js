@@ -170,7 +170,7 @@ export function crearReino(A) {
     e.nivel++; const antes=e.max; e.max*=1.35; e.vida+=e.max-antes; e.cupo=Math.min(maxObreros(e), e.cupo+1); A.vestir(e, true);
     if (e.equipo===0) { A.avisa(`${A.EDIFICIOS[e.tipo].n} subió a nivel ${e.nivel}`); A.sfx.listo(); }
   }
-  const maxObreros = e => (A.EDIFICIOS[e.tipo].obreros||0) ? A.EDIFICIOS[e.tipo].obreros + e.nivel-1 : 0;
+  const maxObreros = e => (A.EDIFICIOS[e.tipo].obreros||0) ? A.EDIFICIOS[e.tipo].obreros*A.modulos(e) + e.nivel-1 : 0;
   const ACCIONES = {
     castillo:  [['festival','🎪','Festival del reino',{comida:150,oro:50},180,'+12 de ánimo',()=>{ A.animo(12); A.festejar(); cronica('🎪 Hubo festival en la capital.'); }],
                 ['explorar','🧭','Mandar exploradores',{},60,'destapa un pedazo del mapa',()=>A.revelar(A.azar(A.TOTAL),14)]],
@@ -322,7 +322,7 @@ export function crearReino(A) {
       if (d.estado==='tributario') { A.eq(0).res.oro+=0.6; A.eq(0).res.comida+=1; if (fuerza(0)<fuerza(t)*0.7) guerra(t, `${A.EQUIPOS[t].nombre} se rebela y deja de pagar`); }
     }
     // impuestos de las casas
-    A.eq(0).res.oro += A.edificios.filter(e=>e.equipo===0&&e.tipo==='casa'&&e.listo).reduce((n,e)=>n+e.nivel,0)*0.06*IMPUESTOS[s.imp].oro;
+    A.eq(0).res.oro += A.edificios.filter(e=>e.equipo===0&&e.tipo==='casa'&&e.listo).reduce((n,e)=>n+e.nivel*A.modulos(e),0)*0.06*IMPUESTOS[s.imp].oro;
     s.pueblos.forEach((p,n)=>{
       const [x,z]=A.pos(p.i);
       // asedio: soldados dentro de la zona

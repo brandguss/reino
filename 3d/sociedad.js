@@ -2,7 +2,7 @@
 // REINO 3D — sociedad: pan y armas, familias, dinastía, héroes, maravilla,
 // campaña, mercado, espionaje, naturaleza, animales y crónica del reino
 // ============================================================================
-import {CULTURAS_ARQ} from './realista.js?v=3';
+import {CULTURAS_ARQ} from './realista.js?v=4';
 
 const APELLIDOS=['Robles','Salas','Montes','Vega','Lara','Ríos','Ortega','Cruz','Nájera','Ibarra','Duarte','Quiroga','Solís','Bravo','Arriaga','Ledezma'];
 const PILA=['Alba','Bruno','Citlali','Darío','Elena','Fermín','Gala','Héctor','Itzel','Julián','Lucía','Mateo','Nayeli','Oriol','Paz','Ramiro','Sofía','Tadeo','Ximena','Yago'];
@@ -71,7 +71,7 @@ export function crearSociedad(A) {
   function produccion() {
     const s=so(), R=A.res();
     for (const e of A.edificios) if (e.equipo===0 && e.listo && (e.tipo==='panaderia'||e.tipo==='herreria')) {
-      const n=A.enPuesto(e)*(1+0.25*(e.nivel-1)); if (!n) continue;
+      const n=A.enPuesto(e)*(1+0.25*(e.nivel-1))*(1+A.vecBono(e,e.tipo==='panaderia'?'pan':'armas')); if (!n) continue;
       if (e.tipo==='panaderia' && s.pan<150) { const v=Math.min(R.comida, 0.8*n); R.comida-=v; s.pan+=v; }
       if (e.tipo==='herreria' && s.armas<60 && R.hierro>=1 && R.madera>=1) { R.hierro-=0.6*n; R.madera-=0.4*n; s.armas+=0.09*n; }
     }

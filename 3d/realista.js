@@ -112,7 +112,9 @@ class Obra {
   listo() {
     const usados = MATS.map((n,k)=>[n,k]).filter(([n])=>this.partes[n]);
     const g = mergeGeometries(usados.map(([n])=>this.partes[n].length>1 ? mergeGeometries(this.partes[n]) : this.partes[n][0]), true);
-    g.groups.forEach((gr,i)=>gr.materialIndex=usados[i][1]); g.computeBoundingSphere(); return g;
+    g.groups.forEach((gr,i)=>gr.materialIndex=usados[i][1]);
+    const p=g.attributes.position, c=g.attributes.color; if (c) for (let i=0;i<p.count;i++) { const k=0.7+0.34*Math.min(1,Math.max(0,p.getY(i)/0.75)); c.setXYZ(i, c.getX(i)*k, c.getY(i)*k, c.getZ(i)*k); }
+    g.computeBoundingSphere(); return g;
   }
 }
 // deforma vértices compartidos por igual, para rocas y copas de árbol
@@ -345,6 +347,12 @@ const PIEL=[0xe0b08a,0xc98f68,0xa9704c,0xeac3a0,0x8d5a3c], PELO=[0x2a1c12,0x4a30
 const ROPA=[0x7a6248,0x6b7045,0x8a5a3e,0x5f6470,0x9a865e,0x6e4a3a,0x4f5d50,0x7d6a70];
 const geoPersona = new Map();
 
+// oscurece un poco lo que está cerca del suelo: da volumen sin costo al dibujar
+function sombrear(g, alto, minimo) {
+  const p=g.attributes.position, c=g.attributes.color; if (!c) return g;
+  for (let i=0;i<p.count;i++) { const k=minimo+(1.04-minimo)*Math.min(1,Math.max(0,p.getY(i)/alto)); c.setXYZ(i, c.getX(i)*k, c.getY(i)*k, c.getZ(i)*k); }
+  return g;
+}
 function armar(estilo, v, equipo, cult) {
   const clave=`${estilo}_${v}_${equipo}_${cult}`; if (geoPersona.has(clave)) return geoPersona.get(clave);
   const tela=[0x2f5f9e,0xa83a2c,0x3f7d49,0xc0952f,0x2b2b30][equipo] ?? 0x2b2b30;
@@ -355,7 +363,8 @@ function armar(estilo, v, equipo, cult) {
   const partes=[];
   const p=(hueso, geom, color, x=0,y=0,z=0, rx=0,ry=0,rz=0) => {
     const g=geom.index?geom.toNonIndexed():geom; m4.compose(v1.set(x,y,z), qu.setFromEuler(eu.set(rx,ry,rz)), v2.set(1,1,1)); g.applyMatrix4(m4);
-    g.translate(...mundoH[hueso]); g.deleteAttribute('uv'); pintar(g,color);
+    if (hueso==='cabeza') g.scale(0.86,0.86,0.86);
+    g.translate(...mundoH[hueso]); g.deleteAttribute('uv'); pintar(g,color); sombrear(g, 1.5, 0.66);
     const n=g.attributes.position.count, si=new Uint16Array(n*4), sw=new Float32Array(n*4); for (let i=0;i<n;i++) { si[i*4]=H[hueso]; sw[i*4]=1; }
     g.setAttribute('skinIndex', new THREE.BufferAttribute(si,4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw,4)); partes.push(g);
   };
@@ -427,6 +436,13 @@ function armar(estilo, v, equipo, cult) {
     if (esc) { p('anteI', caja(0.04,0.4,0.34), tela, -0.09,-0.22,0.05); p('anteI', cono(0.17,0.2,4).scale(0.18,1,1), tela, -0.09,-0.52,0.05, PI, 0,0); p('anteI', caja(0.045,0.3,0.05), 0xd9c27a, -0.11,-0.22,0.05); }
     else { p('anteI', cil(0.25,0.25,0.045,16), tela, -0.09,-0.23,0.05, 0,0,PI/2); p('anteI', new THREE.TorusGeometry(0.245,0.022,5,18), cult==='nordica'?0x6d4a2a:0xd9b44a, -0.09,-0.23,0.05, 0,PI/2,0); p('anteI', bola(0.065,1), 0xc9a94f, -0.12,-0.23,0.05); }
   }
+  // detalles de la ropa: cuello, puños, bolsa, hombreras y rodilleras
+  p('torso', new THREE.TorusGeometry(0.095,0.026,6,14).scale(1,0.85,1), soldado?0x3a2a1a:tela, 0,0.66,0, PI/2);
+  p('cadera', caja(0.09,0.11,0.06), 0x5a3b22, -0.17,-0.03,0.09, 0,-0.5); p('cadera', caja(0.095,0.035,0.065), 0x3a2616, -0.17,0.035,0.09, 0,-0.5);
+  if (!larga) p('cadera', new THREE.TorusGeometry(0.262,0.016,5,18).scale(1,0.68,1), tela, 0,-0.25,0, PI/2);
+  for (const L of ['I','D']) { const d=L==='I'?-1:1;
+    p('ante'+L, cil(0.064,0.062,0.04), soldado?0xd9c27a:tela, 0,-0.31,0);
+    if (soldado) { p('brazo'+L, new THREE.SphereGeometry(0.135,10,6,0,PI*2,0,PI*0.5), metal, d*0.015,0.02,0, 0,0,-d*0.3); p('brazo'+L, new THREE.TorusGeometry(0.128,0.012,4,14), 0xd9b44a, d*0.015,0.02,0, PI/2,0,-d*0.3); p('espin'+L, bola(0.07,1).scale(1,1,0.7), metal, 0,-0.02,0.075); } }
   if (estilo==='milicia') { p('anteD', cil(0.022,0.022,0.6,8), 0x6d4a2a, 0,-0.39,0.26, PI/2); p('anteD', caja(0.03,0.2,0.14), 0x8b9097, 0,-0.32,0.51); }
   if (estilo==='arquero') { p('anteI', new THREE.TorusGeometry(0.36,0.022,6,18,PI*0.95), 0x6d4a2a, 0,-0.39,-0.24, 0,PI/2,-PI*0.475); p('anteI', caja(0.006,0.7,0.006), 0xe9e2d2, 0,-0.39,-0.19);
     p('torso', cil(0.08,0.065,0.5), 0x5a3b22, 0.1,0.34,-0.24, 0,0,0.45); for (let k=0;k<3;k++) p('torso', caja(0.018,0.16,0.018), 0xe9e2d2, -0.06+k*0.04,0.66,-0.24, 0,0,0.45); }
