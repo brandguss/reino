@@ -46,7 +46,12 @@
   .reparto span{flex:1}.reparto b{min-width:22px;text-align:center;font-size:16px}
   .reparto button{display:block;width:36px;margin:0;text-align:center;padding:5px 0}
   button.persona{padding:4px 8px;margin-bottom:4px}
+  #guia{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;z-index:4;width:min(430px,92vw);display:flex;flex-direction:column;gap:5px;pointer-events:none}
+  #guia>div{pointer-events:auto;background:#2b2214ee;border:2px solid #c9a24f;border-radius:10px;padding:7px 10px;font-size:13px;color:#f6ecd6}
+  #guia button{display:inline-block;width:auto;margin:3px 0 0 6px;padding:3px 9px;font-size:12px}
+  #guia .civil{border-color:#e8503a}
   @media (max-width:760px){
+  #guia{bottom:auto;top:96px;width:min(360px,94vw)}
     .ramas{grid-template-columns:repeat(2,1fr)}
     #tarjeta{width:auto;right:8px;top:112px;max-height:42%;overflow:auto}
     #lado{top:auto;left:8px;width:auto;height:36%;right:8px}
@@ -62,6 +67,8 @@
 <canvas id="vista"></canvas>
 <canvas id="capa"></canvas>
 <div id="recursos"></div>
+<div id="guia"></div>
+<input type="file" id="archivo" accept=".json,application/json" hidden>
 <div id="aviso"></div>
 <div id="tarjeta"></div>
 <div id="lado"></div>
@@ -69,6 +76,6 @@
 <div id="controles"></div>
 <div id="sala"></div>
 <div id="menu"><div class="caja"><h1>🏰 Reino 3D</h1><div id="menucuerpo">Cargando el mundo…</div></div></div>
-<script type="module" src="./juego.js?v=5"></script>
+<script type="module" src="./juego.js?v=6"></script>
 </body>
 </html>

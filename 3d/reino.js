@@ -75,6 +75,8 @@ const SUCESOS = [
   ['🌧️ Vienen lluvias muy buenas.', false, ['Sembrar más',{comida:120},2], ['Celebrar',{comida:-30},10]]
 ];
 
+import {PERSONALIDADES as PERS} from './mundo2.js?v=1';
+
 export function crearReino(A) {
   const {THREE} = A;
   const S = () => A.S;
@@ -134,19 +136,14 @@ export function crearReino(A) {
     if (z) A.escena.remove(z.g);
     const [x,y]=A.pos(p.i), g=new THREE.Group(); g.position.set(x,0,y);
     const col=p.dueno<0?'yellow':A.EQUIPOS[p.dueno].color;
-    const casa=(nombre,a,b,esc)=>{ const m=A.malla(nombre,esc); m.position.set(a,0,b); if (p.dueno<0) { m.material = matNeutro.m = matNeutro.m || Object.assign(m.material.clone(), {}); matNeutro.m.color.set(0xc9c2b4); } g.add(m); };
+    const casa=(nombre,a,b,esc)=>{ const m=A.malla(nombre,esc); m.position.set(a,0,b); g.add(m); };
     casa(`${p.nivel>=3?'tavern':'home_A'}_${col}`,0,0,p.nivel>=2?1.15:0.95);
     const anexos=A.vecinos(p.i).filter(j=>A.tiles[j]==='pasto'&&!A.ocupado.has(j));
     A.reserva.add(p.i);
     anexos.slice(0, p.nivel*2-1).forEach((j,k)=>{ const [a,b]=A.pos(j); A.reserva.add(j); casa(k===3?`well_${col}`:`home_${k%2?'B':'A'}_${col}`, a-x, b-y, 0.85); A.pintarCelda(j); });
     A.pintarCelda(p.i);
     const bandera=A.malla(`flag_${p.dueno<0?'yellow':A.EQUIPOS[p.dueno].color}`,1.8); bandera.position.set(0.9,0,0.8); g.add(bandera);
-    // Zona marcada en el suelo con el color de quien la gobierna
-    const zona=new THREE.Mesh(new THREE.RingGeometry(5.2,5.55,6,1,Math.PI/6).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:colorZona(p.dueno), transparent:true, opacity:p.dueno<0?0.35:0.8, depthWrite:false}));
-    zona.position.y=0.07; g.add(zona);
-    const relleno=new THREE.Mesh(new THREE.CircleGeometry(5.2,6,Math.PI/6).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:colorZona(p.dueno), transparent:true, opacity:p.dueno<0?0.04:0.14, depthWrite:false}));
-    relleno.position.y=0.05; g.add(relleno);
-    const gente=[0,1].map(k=>{ const m=A.monigote(k?'Rogue':'Barbarian','aldeano', Math.max(0,p.dueno)); m.o.position.set(k?-1.1:1.2, 0, k?0.9:1.2); m.a=k*3; g.add(m.o); m.acciones.Idle.play(); return m; });
+    const gente=[0,1].map(k=>{ const m=A.monigote('','aldeano', Math.max(0,p.dueno), n*2+k); m.o.position.set(k?-1.1:1.2, 0, k?0.9:1.2); m.a=k*3; g.add(m.o); m.acciones.Idle.play(); return m; });
     A.escena.add(g); zonas[n]={g, gente};
   }
   function dueno(n, equipo, como) {
@@ -282,7 +279,7 @@ export function crearReino(A) {
       +Object.entries(IMPUESTOS).map(([k,v])=>bt('imp:'+k,`<b>${v.i} ${k}</b><small>oro x${v.oro} · ánimo ${v.animo>0?'+':''}${v.animo}</small>`,s.imp===k)).join('')+`</div><h3>Religión (60 🪙, pide iglesia)</h3><div class="rejilla">`
       +Object.entries(RELIGIONES).map(([k,v])=>bt('fe:'+k,`<b>${v.i} ${k}</b><small>${v.nota}</small>`,s.religion===k)).join('')+`</div><h3>Personas influyentes (regalo: 60 🪙)</h3><div class="rejilla">`
       +INFLUYENTES.map((f,k)=>{ const l=s.influ[k].leal; return bt('regalo_inf:'+k,`<b>${f.i} ${f.nombre}</b><small>${f.n}: ${f.nota}</small><small>Lealtad ${Math.round(l)} · ${l>=70?'te apoya':l<30?'conspira en tu contra':'observa'}</small><span class="barra"><b style="width:${l}%"></b></span>`); }).join('')+'</div>';
-    if (sala==='mundo') return `<h2>🤝 Reinos y pueblos</h2><h3>Reinos rivales</h3>`+[1,2,3].map(t=>{ const d=s.dip[t], v=A.eq(t).vivo; return `<div class="t"><b style="color:#${A.EQUIPOS[t].hex.toString(16).padStart(6,'0')}">⚑ ${A.EQUIPOS[t].nombre}</b> · ${!v?'derrotado':d.estado.toUpperCase()+(d.estado==='tregua'?` (${Math.ceil(d.t)} s)`:'')}${d.boda?' · 💍':''}<br><small>Confianza ${Math.round(d.rel)} · ejército ${fuerza(t)} (el tuyo ${fuerza(0)}) · pueblos ${s.pueblos.filter(p=>p.dueno===t).length}</small>${v?'<div class="rejilla">'+[['regalo','🎁 Regalo (80 🪙)'],['tregua','🏳️ Tregua (150 🌽)'],['alianza','🤝 Alianza'],['boda','💍 Boda real'],['tributo','💰 Exigir tributo'],['guerra','⚔️ Guerra']].map(([k,n])=>bt(`dip:${k}:${t}`,n)).join('')+'</div>':''}</div>`; }).join('')
+    if (sala==='mundo') return `<h2>🤝 Reinos y pueblos</h2><h3>Reinos rivales</h3>`+[1,2,3].map(t=>{ const d=s.dip[t], v=A.eq(t).vivo; return `<div class="t"><b style="color:#${A.EQUIPOS[t].hex.toString(16).padStart(6,'0')}">⚑ ${A.EQUIPOS[t].nombre}</b> · ${!v?'derrotado':d.estado.toUpperCase()+(d.estado==='tregua'?` (${Math.ceil(d.t)} s)`:'')}${d.boda?' · 💍':''}<br><small>${PERS[A.eq(t).perso]?PERS[A.eq(t).perso].i+' '+PERS[A.eq(t).perso].n+': '+PERS[A.eq(t).perso].nota+'<br>':''}Confianza ${Math.round(d.rel)} · ejército ${fuerza(t)} (el tuyo ${fuerza(0)}) · pueblos ${s.pueblos.filter(p=>p.dueno===t).length}</small>${v?'<div class="rejilla">'+[['regalo','🎁 Regalo (80 🪙)'],['tregua','🏳️ Tregua (150 🌽)'],['alianza','🤝 Alianza'],['boda','💍 Boda real'],['tributo','💰 Exigir tributo'],['guerra','⚔️ Guerra']].map(([k,n])=>bt(`dip:${k}:${t}`,n)).join('')+'</div>':''}</div>`; }).join('')
       +`<h3>Pueblos (${misPueblos().length} tuyos de ${s.pueblos.length})</h3><div class="rejilla">`+s.pueblos.map((p,n)=>bt('ver:'+n,`<b>${p.nombre}</b><small>${p.dueno<0?'libre · confianza '+Math.round(p.rel):p.dueno===0?'tuyo · lealtad '+Math.round(p.leal):A.EQUIPOS[p.dueno].nombre}</small><small>${p.cultura} · ${p.religion} · nivel ${p.nivel}</small>`)).join('')+'</div>';
     if (sala==='cronica') return `<h2>📜 Crónica del reino</h2><h3>Misiones</h3>`+MISIONES.map(([n,,pr],k)=>`<div class="t">${k<s.misiones?'✅':k===s.misiones?'👉':'🔒'} ${n}<br><small>Premio: ${A.costeTexto(pr)}</small></div>`).join('')+'<h3>Noticias</h3>'+s.cronica.map(c=>`<div class="t"><small>Día ${c.d}</small><br>${c.texto}</div>`).join('');
     return '';

@@ -3,10 +3,10 @@
 // Modelos y animaciones: KayKit de Kay Lousberg (CC0). Motor: Three.js (MIT)
 // ============================================================================
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {clone as clonarEsqueleto} from 'three/addons/utils/SkeletonUtils.js';
-import {crearReino, EDIFICIOS_EXTRA, UNIDADES_EXTRA, INFLUYENTES} from './reino.js?v=1';
+import {material, crearGeometrias, persona, crearSuelo, crearFronteras} from './realista.js?v=1';
+import {crearMundo2, PERSONALIDADES} from './mundo2.js?v=1';
+import {crearReino, EDIFICIOS_EXTRA, UNIDADES_EXTRA, INFLUYENTES} from './reino.js?v=2';
 
 // ============================ DATOS ============================
 const COLS = 72, FILAS = 72, TOTAL = COLS * FILAS, CLAVE = 'reino3d-v3', DIA = 240;
@@ -14,7 +14,8 @@ const EQUIPOS = [
   {nombre:'Tu reino', color:'blue',   hex:0x3d8bff},
   {nombre:'Kareth',   color:'red',    hex:0xe8503a},
   {nombre:'Solmar',   color:'green',  hex:0x3fbf6a},
-  {nombre:'Dorada',   color:'yellow', hex:0xf2b932}
+  {nombre:'Dorada',   color:'yellow', hex:0xf2b932},
+  {nombre:'Rebeldes', color:'red',    hex:0x3a3a42}
 ];
 const ICO = {comida:'🌽', madera:'🪵', piedra:'🪨', oro:'🪙', hierro:'⛓️'};
 const ERAS = ['', 'Aldea', 'Villa', 'Reino'];
@@ -38,6 +39,7 @@ const EDIFICIOS = {
 };
 const UNIDADES = {
   milicia:   {n:'Miliciano', i:'🪓', vida:80, dano:8, alcance:1.2, vel:2.3, cad:1.3, t:4, vista:7, coste:{comida:20}},
+  caravana:  {n:'Caravana', i:'🐴', vida:110, dano:0, alcance:1, vel:1.7, cad:9, t:1, vista:8, coste:{}},
   noble:     {n:'Consejo', i:'👑', vida:500, dano:0, alcance:1, vel:2.2, cad:9, t:1, vista:6, coste:{}},
   aldeano:   {n:'Aldeano', i:'🧑‍🌾', vida:45, dano:3, alcance:1.1, vel:2.1, cad:1.2, t:8, vista:6, coste:{comida:50}},
   espada:    {n:'Espadachín', i:'🗡️', vida:130, dano:13, alcance:1.2, vel:2.2, cad:1.1, t:10, vista:7, coste:{comida:60,hierro:10}, fuerte:{caballero:1.7}},
@@ -94,7 +96,7 @@ function ruidoCon(sem) {
   return (x,y) => una(x,y)*0.62 + una(x*2.3,y*2.3)*0.26 + una(x*5,y*5)*0.12;
 }
 const BASES = [idx(11,11), idx(COLS-12,FILAS-12), idx(COLS-12,11), idx(11,FILAS-12)];
-function generarMapa(sem) {
+function generarMapa(sem, rios) {
   const agua=ruidoCon(sem), bosque=ruidoCon(sem+7), monte=ruidoCon(sem+13), al=dado(sem+99);
   tiles = [];
   for (let i=0;i<TOTAL;i++) {
@@ -106,6 +108,7 @@ function generarMapa(sem) {
     else if (al() < 0.006) t = uno3(al, ['piedra','oro','hierro']);
     tiles.push(t);
   }
+  if (rios) trazarRios(sem);
   // Cada reino arranca en un claro con bosque, piedra, oro y hierro cerca
   BASES.forEach(b => {
     anillo(b,7).forEach(i => { if (dist(i,b) < 9) tiles[i]='pasto'; });
@@ -115,6 +118,28 @@ function generarMapa(sem) {
   });
   // Los cuatro reinos quedan unidos por tierra
   BASES.forEach(b => { const fin = idx(COLS>>1, FILAS>>1); let x=b, g=0; while (x!==fin && g++<200) { x = vecinos(x).reduce((m,v)=>dist(v,fin)<dist(m,fin)?v:m, x); if (tiles[x]==='agua'||tiles[x]==='monte') { tiles[x]='pasto'; vecinos(x).forEach(v=>{ if (tiles[v]==='monte') tiles[v]='pasto'; }); } } });
+}
+function trazarRios(sem) {
+  const al=dado(sem+501), curva=ruidoCon(sem+502);
+  for (let n=0;n<3;n++) {
+    // cada río cruza el mapa serpenteando, evitando las capitales
+    let x = n===1 ? 2 : 14+al()*(COLS*2-30), z = n===1 ? 20+al()*(FILAS*1.732-40) : 2;
+    let ang = n===1 ? 0 : Math.PI/2, ultimo=-1, k=0;
+    for (let paso=0; paso<320; paso++) {
+      ang = (n===1?0:Math.PI/2) + (curva(paso/13, n*7.3)-0.5)*3.2;
+      for (const b of BASES) { const [a,c]=pos(b), d=Math.hypot(a-x,c-z); if (d<21) ang=Math.atan2(z-c, x-a); }
+      x+=Math.cos(ang)*0.9; z+=Math.sin(ang)*0.9;
+      const i=celdaEn(x,z); if (i<0) break; if (i===ultimo) continue;
+      if (ultimo>=0 && !vecinos(ultimo).includes(i)) continue;
+      ultimo=i; k++;
+      if (BASES.some(b=>dist(b,i)<14)) continue;
+      tiles[i] = k%9===5 ? 'puente' : 'agua';
+    }
+  }
+  // un puente solo sirve si tiene tierra en dos lados opuestos
+  for (let i=0;i<TOTAL;i++) if (tiles[i]==='puente') { const [a,b]=pos(i);
+    const ok=[0,1,2].some(k=>[1,-1].every(l=>{ const j=celdaEn(a+l*Math.cos(k*Math.PI/3)*2, b+l*Math.sin(k*Math.PI/3)*2); return j>=0 && !['agua','puente'].includes(tiles[j]); }));
+    if (!ok) tiles[i]='agua'; else for (const v of vecinos(i)) if (tiles[v]==='monte') tiles[v]='pasto'; }
 }
 function uno3(al,a) { return a[(al()*a.length)|0]; }
 
@@ -144,24 +169,11 @@ function ponerCamara() {
 }
 
 // ============================ MODELOS ============================
-let material, geo = {}, personajes = {};
+let geo = {};
 async function cargar() {
-  const L = new GLTFLoader();
-  const mundo = await L.loadAsync('./assets/mundo.glb');
-  mundo.scene.updateMatrixWorld(true);
-  for (const raiz of mundo.scene.children) {
-    const partes = [];
-    raiz.traverse(o => { if (!o.isMesh) return; const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
-      for (const k of Object.keys(g.attributes)) if (!['position','normal','uv'].includes(k)) g.deleteAttribute(k);
-      // Todas las piezas deben tener el mismo formato para poder unirse
-      for (const k of Object.keys(g.attributes)) { const x=g.attributes[k], n=x.itemSize, arr=new Float32Array(x.count*n);
-        for (let i=0;i<x.count;i++) for (let c=0;c<n;c++) arr[i*n+c]=x.getComponent(i,c);
-        g.setAttribute(k, new THREE.BufferAttribute(arr,n)); }
-      partes.push(g); material = material || o.material; });
-    if (partes.length) geo[raiz.name] = partes.length>1 ? mergeGeometries(partes) : partes[0];
-  }
+  await new Promise(ok=>setTimeout(ok,30));    // deja pintar el menú antes de modelar
+  geo = crearGeometrias();
   crearDetalle();
-  for (const n of ['Knight','Rogue_Hooded','Rogue','Barbarian']) personajes[n] = await L.loadAsync(`./assets/${n}.glb`);
 }
 function malla(nombre, escala=1) { const m=new THREE.Mesh(geo[nombre], material); m.scale.setScalar(escala); m.castShadow=m.receiveShadow=true; return m; }
 
@@ -169,6 +181,7 @@ function malla(nombre, escala=1) { const m=new THREE.Mesh(geo[nombre], material)
 const uTiempo = {value:0};
 const matDe = {};
 function conViento(base, fuerza) {
+  if (Array.isArray(base)) return base.map(x=>conViento(x,fuerza));
   const m=base.clone();
   m.onBeforeCompile = sh => { sh.uniforms.uTiempo=uTiempo;
     sh.vertexShader = 'uniform float uTiempo;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -189,7 +202,7 @@ function crearDetalle() {
   geo.arbusto = mergeGeometries([new THREE.IcosahedronGeometry(0.19,0).translate(0,0.13,0), new THREE.IcosahedronGeometry(0.14,0).translate(0.18,0.09,0.06), new THREE.IcosahedronGeometry(0.12,0).translate(-0.15,0.08,-0.08)]);
   const plano = () => new THREE.MeshStandardMaterial({color:0xffffff, roughness:0.9, flatShading:true});
   matDe.mata = conViento(plano(), 0.35); matDe.flor = conViento(plano(), 0.25); matDe.arbusto = conViento(plano(), 0.06); matDe.piedrita = plano();
-  for (const n of ['trees_A_large','trees_B_large','trees_A_medium','tree_single_A','tree_single_B']) matDe[n]=conViento(material, 0.045);
+  for (const n of ['trees_A_large','trees_B_large','trees_A_medium','tree_single_A','tree_single_B','waterplant_A']) matDe[n]=conViento(material, 0.02);
 }
 // Textura de oleaje generada en el momento
 function mapaOlas() {
@@ -200,12 +213,12 @@ function mapaOlas() {
   x.putImageData(img,0,0); const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t;
 }
 const olas = mapaOlas();
-const matAgua = new THREE.MeshStandardMaterial({color:0x2e9fd6, roughness:0.12, metalness:0.35, normalMap:olas, normalScale:new THREE.Vector2(0.9,0.9), transparent:true, opacity:0.82});
+const matAgua = new THREE.MeshStandardMaterial({color:0x2f6d80, roughness:0.16, metalness:0.3, normalMap:olas, normalScale:new THREE.Vector2(0.7,0.7)});
 let superficie=null, ranAgua=new Map();
 function crearAgua() {
-  const l=[]; for (let i=0;i<TOTAL;i++) if (tiles[i]==='agua') l.push(i);
-  superficie=new THREE.InstancedMesh(new THREE.CircleGeometry(1.1547,6,Math.PI/6).rotateX(-Math.PI/2), matAgua, l.length); superficie.frustumCulled=false; superficie.receiveShadow=true; ranAgua=new Map();
-  l.forEach((i,k)=>{ ranAgua.set(i,k); const [x,z]=pos(i); superficie.setMatrixAt(k, new THREE.Matrix4().makeTranslation(x,-0.14,z)); superficie.setColorAt(k, new THREE.Color(1,1,1)); });
+  const l=[]; for (let i=0;i<TOTAL;i++) if (tiles[i]==='agua'||tiles[i]==='puente') l.push(i);
+  superficie=new THREE.InstancedMesh(new THREE.CircleGeometry(1.45,6,Math.PI/6).rotateX(-Math.PI/2), matAgua, l.length); superficie.frustumCulled=false; superficie.receiveShadow=true; ranAgua=new Map();
+  l.forEach((i,k)=>{ ranAgua.set(i,k); const [x,z]=pos(i); superficie.setMatrixAt(k, new THREE.Matrix4().makeTranslation(x,-0.11,z)); superficie.setColorAt(k, new THREE.Color(1,1,1)); });
   grupoMapa.add(superficie);
 }
 let alta = true;
@@ -215,20 +228,21 @@ function calidad(v) {
 }
 
 // ============================ TERRENO ============================
-let grupoMapa = null, inst = {}, ranura = [], nieblaSucia = true;
+let grupoMapa = null, inst = {}, ranura = [], nieblaSucia = true, suelo3d = null;
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), E = new THREE.Vector3(), Y = new THREE.Vector3(0,1,0), color = new THREE.Color();
 function crearTerreno() {
   if (grupoMapa) escena.remove(grupoMapa);
+  suelo3d=null;
   grupoMapa = new THREE.Group(); escena.add(grupoMapa); inst = {}; ranura = Array.from({length:TOTAL},()=>[]);
   const listas = {}, al = dado(S.semilla+5), manchas = ruidoCon(S.semilla+21);
   const poner = (nombre, i, dx, dz, y, esc, giro, tinte) => (listas[nombre] = listas[nombre]||[]).push({i,dx,dz,y,esc,giro,tinte});
   for (let i=0;i<TOTAL;i++) {
     const t=tiles[i], v=0.9+al()*0.16;
-    if (t==='agua') { poner('hex_water',i,0,0,0,1,0,[0.7,0.8,0.85]); if (al()<0.04) poner(al()<0.5?'waterlily_A':'waterplant_A',i,al()-0.5,al()-0.5,-0.2,1,al()*6,[1,1,1]); continue; }
+    if (t==='puente') { const lado=[0,1,2].find(k=>{ const [a,b]=pos(i), j=celdaEn(a+Math.cos(k*Math.PI/3)*2, b+Math.sin(k*Math.PI/3)*2), h=celdaEn(a-Math.cos(k*Math.PI/3)*2, b-Math.sin(k*Math.PI/3)*2); return !['agua','monte','puente'].includes(tiles[j]) && !['agua','monte','puente'].includes(tiles[h]); }) ?? 0; poner('puente',i,0,0,0,1,-lado*Math.PI/3,[1,1,1]); continue; }
+    if (t==='agua') { if (al()<0.05) poner(al()<0.5?'waterlily_A':'waterplant_A',i,al()-0.5,al()-0.5,-0.16,1,al()*6,[1,1,1]); continue; }
     const [px,pz]=pos(i), mancha=manchas(px/7,pz/7), seco=manchas(px/15+9,pz/15+4), tono=0.82+mancha*0.36;
-    poner('hex_grass',i,0,0,0,1,0, t==='bosque'?[v*0.52,v*0.7,v*0.6]:[tono*(0.44+seco*0.2),tono*0.8,tono*(0.7-seco*0.14)]);
-    if (t==='pasto') { const n=al()<0.55?1+((al()*3)|0):0; for (let k=0;k<n;k++) { const g=0.8+al()*0.5; poner('mata',i,(al()-0.5)*1.5,(al()-0.5)*1.5,0,0.8+al()*0.9,al()*6,[0.22*g,0.42*g,0.08*g]); }
-      if (mancha>0.56 && al()<0.6) { const c=[[1,0.85,0.2],[1,0.35,0.4],[0.95,0.95,1],[0.6,0.45,1]][(al()*4)|0]; for (let k=0;k<4;k++) poner('flor',i,(al()-0.5)*1.3,(al()-0.5)*1.3,0,0.8+al()*0.6,0,c); }
+    if (t==='pasto') { const n=al()<0.55?1+((al()*3)|0):0; for (let k=0;k<n;k++) { const g=0.8+al()*0.5; poner('mata',i,(al()-0.5)*1.5,(al()-0.5)*1.5,0,0.8+al()*0.9,al()*6,[0.17*g,0.27*g,0.07*g]); }
+      if (mancha>0.62 && al()<0.3) { const c=[[1,0.85,0.2],[1,0.35,0.4],[0.95,0.95,1],[0.6,0.45,1]][(al()*4)|0]; for (let k=0;k<4;k++) poner('flor',i,(al()-0.5)*1.3,(al()-0.5)*1.3,0,0.4+al()*0.3,0,c); }
       if (al()<0.07) poner('arbusto',i,(al()-0.5),(al()-0.5),0,0.8+al()*0.7,al()*6,[0.12,0.3+al()*0.1,0.09]);
       if (al()<0.09) poner('piedrita',i,(al()-0.5)*1.4,(al()-0.5)*1.4,0,0.7+al()*1.2,al()*6,[0.42,0.4,0.36]); }
     else if (t==='bosque') for (let k=0;k<2;k++) poner('arbusto',i,(al()-0.5)*1.4,(al()-0.5)*1.4,0,0.7+al()*0.6,al()*6,[0.07,0.2,0.08]);
@@ -240,22 +254,24 @@ function crearTerreno() {
   }
   for (const [n,l] of Object.entries(listas)) {
     if (!geo[n]) continue;
-    const m = new THREE.InstancedMesh(geo[n], matDe[n]||material, l.length); m.receiveShadow=true; m.castShadow = !n.startsWith('hex_') && !['mata','flor','piedrita'].includes(n); m.frustumCulled=false; if (['mata','flor','arbusto','piedrita'].includes(n)) m.visible=alta;
+    const m = new THREE.InstancedMesh(geo[n], matDe[n]||material, l.length); m.receiveShadow=true; m.castShadow = !['mata','flor','piedrita'].includes(n); m.frustumCulled=false; if (['mata','flor','arbusto','piedrita'].includes(n)) m.visible=alta;
     l.forEach((o,k) => ranura[o.i].push({m:n, k, ...o}));
     inst[n]=m; grupoMapa.add(m);
   }
+  suelo3d=crearSuelo({tiles, celdaEn, ocupado:()=>ocupado, ruido:ruidoCon(S.semilla+77), COLS, FILAS}); grupoMapa.add(suelo3d.malla);
   crearAgua();
   // Mar alrededor del mapa
-  const mar = new THREE.Mesh(new THREE.PlaneGeometry(900,900), new THREE.MeshStandardMaterial({color:0x1f78ad, roughness:0.15, metalness:0.35, normalMap:(()=>{ const t=olas.clone(); t.repeat.set(160,160); olasMar=t; return t; })()}));
-  mar.rotation.x=-Math.PI/2; mar.position.set(COLS, -0.45, FILAS*0.866); grupoMapa.add(mar);
-  nubes = Array.from({length:14},(_,k)=>{ const n=malla(k%2?'cloud_big':'cloud_small', 0.8+Math.random()*0.8); n.castShadow=false; n.material = n.material.clone(); n.material.transparent=true; n.material.opacity=0.3; n.material.depthWrite=false; n.position.set(Math.random()*COLS*2, 17+Math.random()*4, Math.random()*FILAS*1.73); grupoMapa.add(n); return n; });
+  const mar = new THREE.Mesh(new THREE.PlaneGeometry(900,900), new THREE.MeshStandardMaterial({color:0x24566a, roughness:0.18, metalness:0.3, normalMap:(()=>{ const t=olas.clone(); t.repeat.set(160,160); olasMar=t; return t; })()}));
+  mar.rotation.x=-Math.PI/2; mar.position.set(COLS, -0.75, FILAS*0.866); grupoMapa.add(mar);
+  nubes = [];
   nieblaSucia = true;
   for (let i=0;i<TOTAL;i++) pintarCelda(i);
 }
 let nubes = [], olasMar=null;
 // Lo no explorado se ve oscuro y sin detalle; los edificios ocultan la decoración de su casilla
-function pintarCelda(i) {
+function pintarCelda(i, repintarSuelo) {
   const [x,z]=pos(i), visible=visto[i], tapada=ocupado.has(i)||reserva.has(i);
+  if (suelo3d) suelo3d.pintar(i, !visible?0.13:ve[i]?1:0.62, repintarSuelo);
   const ag=ranAgua.get(i); if (ag!==undefined && superficie) { const f=!visible?0.13:ve[i]?1:0.6; superficie.setColorAt(ag, color.setRGB(f,f,f)); superficie.instanceColor.needsUpdate=true; }
   for (const o of ranura[i]) {
     const base = o.m.startsWith('hex_'), m=inst[o.m]; if (!m) continue;
@@ -279,6 +295,7 @@ function actualizarNiebla() {
 
 // ============================ EDIFICIOS ============================
 const eq = e => S.equipos[e];
+const geoFuego = new THREE.ConeGeometry(0.14,0.46,6).translate(0,0.23,0), matFuego = new THREE.MeshBasicMaterial({color:0xff7a1a, transparent:true, opacity:0.85, depthWrite:false});
 const nivelVida = equipo => eq(equipo).mejoras.includes('murosaltos') ? 1.25 : 1;
 function puedePagar(equipo, coste) { return Object.entries(coste).every(([k,v]) => eq(equipo).res[k] >= v); }
 function pagar(equipo, coste) { if (!puedePagar(equipo,coste)) return false; for (const [k,v] of Object.entries(coste)) eq(equipo).res[k]-=v; return true; }
@@ -292,7 +309,7 @@ function porQueNo(equipo, tipo, i) {
   if (d.requiere && !edificios.some(b=>b.equipo===equipo&&b.tipo===d.requiere&&b.listo)) return `Primero construye: ${EDIFICIOS[d.requiere].n}`;
   if (i===undefined) return '';
   if (tiles[i]!=='pasto' || ocupado.has(i) || i===S.pueblo?.mesa || reserva.has(i)) return 'Elige una casilla de pasto libre';
-  if (!edificios.some(b => b.equipo===equipo && (b.tipo==='castillo'||b.tipo==='torre') && dist(b.i,i) <= (b.tipo==='castillo'?19:11))) return 'Está fuera de tu territorio (una torre lo amplía)';
+  if (!edificios.some(b => b.equipo===equipo && (b.tipo==='castillo'||b.tipo==='torre') && dist(b.i,i) <= (b.tipo==='castillo'?19:11)) && !(equipo===0 && (S.pueblos||[]).some(p=>p.dueno===0&&dist(p.i,i)<=7))) return 'Está fuera de tu territorio (una torre lo amplía)';
   if (d.junta && !vecinos(i).some(hondo)) return 'Debe estar pegado al agua';
   if (d.junto && !d.junta && !anillo(i,2).some(j=>d.junto.includes(tiles[j]))) return `Debe estar junto a: ${d.junto.join(', ')}`;
   return '';
@@ -303,7 +320,7 @@ function crearEdificio(tipo, equipo, i, listo=false, datos={}) {
   if (tipo==='mina' && !e.produce) { const j = anillo(i,2).find(j=>['oro','hierro','piedra'].includes(tiles[j])); e.produce = j===undefined?'piedra':tiles[j]; }
   if (d.produce) e.produce = d.produce;
   if (e.cupo===undefined) e.cupo = d.obreros||0;
-  edificios.push(e); ocupado.set(i,e); pintarCelda(i); vestir(e);
+  edificios.push(e); ocupado.set(i,e); pintarCelda(i, true); vestir(e);
   return e;
 }
 function vestir(e, rehacer) {
@@ -311,9 +328,11 @@ function vestir(e, rehacer) {
   const d=EDIFICIOS[e.tipo], [x,z]=pos(e.i), col=EQUIPOS[e.equipo].color;
   const g = new THREE.Group(); g.position.set(x,0,z);
   const nombre = e.tipo==='muralla' ? 'wall_straight' : `${d.modelo}_${col}`;
+  e.aspas=null; e.llamas=null;
   const cuerpo = malla(nombre, d.escala||1);
   if (e.nivel>1 && e.tipo!=='muralla') for (let k=1;k<e.nivel;k++) { const b=malla(`flag_${col}`,1.3); b.position.set(k===1?-1.05:1.05, 0, -0.45); g.add(b); } g.add(cuerpo); e.cuerpo=cuerpo;
   const extra = (n,a,b,esc=1,giro=0,y=0) => { const m=malla(n,esc); m.position.set(a,y,b); m.rotation.y=giro; g.add(m); return m; };
+  if (e.tipo==='granja') { e.aspas=extra('aspas',0,0.47,1,0,1.02); }
   if (e.tipo==='granja') for (let k=0;k<6;k++) { const a=k*Math.PI/3; extra('building_grain', Math.cos(a)*0.75, Math.sin(a)*0.75, 0.42, a); }
   if (e.tipo==='castillo') { extra(`flag_${col}`, 1.05, 0.55, 1.6); extra('barrel',-0.9,0.8,1.3); }
   if (e.tipo==='cuartel') { extra('tent',-0.85,0.65,0.8,0.6); extra('weaponrack',0.85,0.75,1.4,-0.5); }
@@ -328,6 +347,7 @@ function vestir(e, rehacer) {
   if (e.tipo==='muralla') { const lado = vecinos(e.i).find(j=>['muralla','torre'].includes(ocupado.get(j)?.tipo)); if (lado!==undefined) { const [a,b]=pos(lado); g.rotation.y = -Math.atan2(b-z, a-x); }
     else g.rotation.y = e.giro; cuerpo.scale.set(1.05,1.1,1); }
   const palo=new THREE.Group(); pieza(palo, caja(0.05,0.45,0.05), 0x4a2f18, 0,0.22,0); palo.flama=new THREE.Mesh(geoFlama, matFlama); palo.flama.position.y=0.52; palo.add(palo.flama); palo.position.set(e.tipo==='castillo'?-0.95:0.55, 0, e.tipo==='muralla'?0.55:0.95); g.add(palo); e.antorcha=palo;
+  e.llamas=new THREE.Group(); [[-0.35,0.75,0.1],[0.3,0.95,-0.15],[0.05,0.55,0.4]].forEach(([a,b,c])=>{ const f=new THREE.Mesh(geoFuego, matFuego); f.position.set(a,b,c); e.llamas.add(f); }); e.llamas.visible=false; g.add(e.llamas);
   e.andamio = extra('building_scaffolding',0,0,0.8); e.tierra = extra('building_dirt',0,0,0.9); e.tierra.castShadow=false;
   e.grupo=g; escena.add(g); avanceVisual(e);
   if (e.tipo==='muralla') for (const j of vecinos(e.i)) { const o=ocupado.get(j); if (o && o!==e && o.tipo==='muralla') { const [a,b]=pos(e.i), [c,f]=pos(j); o.grupo.rotation.y=-Math.atan2(f-b, c-a); } }
@@ -343,7 +363,7 @@ function destruir(e) {
   escena.remove(e.grupo); edificios.splice(edificios.indexOf(e),1); ocupado.delete(e.i);
   const [x,z]=pos(e.i), r=malla('building_destroyed'); r.position.set(x,0,z); escena.add(r); setTimeout(()=>{ escena.remove(r); }, 25000);
   for (let k=0;k<40;k++) chispa(x,0.6,z, k%2?0xff8a2a:0x6b6258, 2.5, 1.4);
-  pintarCelda(e.i); sfx.derrumbe();
+  pintarCelda(e.i, true); sfx.derrumbe();
   seleccion = seleccion.filter(s=>s!==e);
   if (e.equipo===0) animo(-5);
   unidades.forEach(u=>{ if (u.dentro===e.id) u.dentro=null; });
@@ -367,9 +387,9 @@ const APARIENCIA = {
 };
 const matEquipo = {};
 function tinte(mat, equipo) { const k=mat.uuid+equipo; if (!matEquipo[k]) { const m=mat.clone(); m.color.set(EQUIPOS[equipo].hex); matEquipo[k]=m; } return matEquipo[k]; }
-const aro = new THREE.RingGeometry(0.26,0.34,20).rotateX(-Math.PI/2);
+const aro = new THREE.RingGeometry(0.19,0.23,20).rotateX(-Math.PI/2);
 const aroSel = new THREE.RingGeometry(0.4,0.5,24).rotateX(-Math.PI/2);
-const matAro = EQUIPOS.map(t=>new THREE.MeshBasicMaterial({color:t.hex}));
+const matAro = EQUIPOS.map(t=>new THREE.MeshBasicMaterial({color:t.hex, transparent:true, opacity:0.65, depthWrite:false}));
 const matSel = new THREE.MeshBasicMaterial({color:0xffffff});
 const cajas = {}; const caja = (x,y,z) => cajas[[x,y,z]] = cajas[[x,y,z]] || new THREE.BoxGeometry(x,y,z);
 const pintura = {}; const mate = c => pintura[c] = pintura[c] || new THREE.MeshStandardMaterial({color:c, roughness:0.85});
@@ -394,16 +414,15 @@ function catapultaModelo(c) {
   pieza(g, caja(0.04,0.3,0.04), 0x4a2f18, 0.28,0.5,0.42); pieza(g, caja(0.22,0.13,0.02), c, 0.38,0.6,0.42);
   return g;
 }
-function monigote(nombre, tipo, equipo, regla) {
-  const gl=personajes[nombre], o=clonarEsqueleto(gl.scene);
-  const reglas = regla || APARIENCIA[tipo].ocultar;
-  o.traverse(n => { if (n.isMesh||n.isSkinnedMesh) { n.castShadow=true; n.frustumCulled=false;
-    if (reglas.test(n.name)) n.visible=false;
-    else if (/Cape|Shield|Helmet|Hat/.test(n.name)) n.material=tinte(n.material, equipo); } });
-  o.scale.setScalar(0.34);
-  const mixer=new THREE.AnimationMixer(o), acciones={};
-  for (const a of gl.animations) acciones[a.name]=mixer.clipAction(a);
-  return {o, mixer, acciones};
+// compatibilidad: el resto del juego pide "monigotes"
+function monigote(nombre, tipo, equipo, variante=0) { return persona(tipo, variante, equipo); }
+function carreta(c) {
+  const g=new THREE.Group(); const mula=caballo(0x5a4636); mula.position.set(0,0,0.55); mula.scale.setScalar(0.85); g.add(mula); g.mula=mula;
+  pieza(g, caja(0.42,0.07,0.6), 0x7a5634, 0,0.3,-0.25); [-0.2,0.2].forEach(x=>pieza(g, caja(0.03,0.14,0.6), 0x5a3b22, x,0.4,-0.25));
+  pieza(g, caja(0.34,0.2,0.3), 0xb99a68, 0,0.45,-0.34); pieza(g, caja(0.2,0.16,0.18), 0x8a5a30, 0.02,0.43,-0.08); pieza(g, caja(0.3,0.04,0.22), c, 0,0.57,-0.34);
+  g.ruedas=[-0.26,0.26].map(x=>{ const w=pieza(g, new THREE.CylinderGeometry(0.17,0.17,0.05,12).rotateZ(Math.PI/2), 0x3c2714, x,0.17,-0.3); pieza(w, caja(0.06,0.3,0.035), 0x9a7040, 0,0,0); return w; });
+  [-0.13,0.13].forEach(x=>pieza(g, caja(0.025,0.025,0.55), 0x4a2f18, x,0.36,0.25));
+  return g;
 }
 function crearUnidad(tipo, equipo, x, z, datos={}) {
   const d=UNIDADES[tipo];
@@ -413,9 +432,10 @@ function crearUnidad(tipo, equipo, x, z, datos={}) {
   if (tipo==='catapulta') { u.maquina=catapultaModelo(EQUIPOS[equipo].hex); g.add(u.maquina); }
   else if (tipo==='barco') { u.nave=barcoModelo(EQUIPOS[equipo].hex); g.add(u.nave); }
   else if (tipo==='noble') vestirNoble(u, g, equipo);
+  else if (tipo==='caravana') { u.carro=carreta(EQUIPOS[equipo].hex); g.add(u.carro); }
   else {
-    const nombre = APARIENCIA[tipo].m[u.id % APARIENCIA[tipo].m.length];
-    Object.assign(u, monigote(nombre, tipo, equipo));
+    const estilo = ['espada','caballero'].includes(tipo) && u.id%7===0 ? 'guardia' : tipo;   // abanderados
+    Object.assign(u, persona(estilo, u.id, equipo));
     if (tipo==='caballero') { u.montado=caballo([0x7a4a26,0x2f2722,0xd8cfc0,0x9a6b3f][u.id%4], EQUIPOS[equipo].hex); g.add(u.montado); u.o.position.set(0,0.34,-0.02); }
     g.add(u.o);
   }
@@ -602,7 +622,7 @@ function trabajar(u, dt) {
 }
 
 // ============================ COMBATE ============================
-const esSoldado = u => !['aldeano','noble','explorador','barco'].includes(u.tipo);
+const esSoldado = u => !['aldeano','noble','explorador','barco','caravana'].includes(u.tipo);
 const hostil = (a,b) => R.hostil(a,b);
 const atacable = u => u.vida>0 && !u.dentro && u.tipo!=='noble';
 const vivoObj = o => o && (o.cuerpo ? !o.muerto : o.vida>0 && !o.dentro);
@@ -612,7 +632,8 @@ function dano(o, n) {
   if (!o.cuerpo) n*=(1-R.bono(o.equipo,'defensa'))*(o.forma==='escudos'?0.7:1);
   o.vida-=n; o.herido=3;
   if (o.cuerpo) { if (o.vida<=0) destruir(o); return; }
-  if (o.vida<=0) { if (o.equipo===0) animo(-1.2); o.vida=0; o.muriendo=2.4; o.camino=null; o.marca.visible=false; animar(o,'Death_A'); if (o.maquina) o.maquina.rotation.z=0.5; seleccion=seleccion.filter(s=>s!==o); }
+  if (o.vida<=0) { if (o.tipo==='caravana') { if (o.equipo===0) { avisa('🔥 Perdiste una caravana'); } else { eq(0).res.oro+=60; avisa('💰 Saqueaste una caravana: +60 de oro'); } o.carro.rotation.z=0.5; }
+    if (o.equipo===0) animo(-1.2); o.vida=0; o.muriendo=2.4; o.camino=null; o.marca.visible=false; animar(o,'Death_A'); if (o.maquina) o.maquina.rotation.z=0.5; seleccion=seleccion.filter(s=>s!==o); }
 }
 function potencia(a, o) {
   const d=UNIDADES[a.tipo]; let n=d.dano;
@@ -667,6 +688,7 @@ function pensarUnidad(u, dt) {
   if (u.recluta) { irARecluta(u,dt); return; }
   if (u.tipo==='aldeano' && refugiarse(u,dt)) return;
   if (u.tipo==='barco') { navegar(u,dt); return; }
+  if (u.tipo==='caravana') { M.caravana(u,dt); return; }
   if (u.tipo==='explorador') { if (!u.camino?.length && u.auto!==false && !u.orden) { u.ocio=(u.ocio||0)-dt; if (u.ocio<=0) { u.ocio=0.6; let m=-1,dm=1e9; for (let k=0;k<60;k++) { const i=azar(TOTAL); if (!visto[i]&&libre(i)) { const q=dist(i,u.celda); if (q<dm) { dm=q; m=i; } } } if (m>=0) ir(u,...pos(m)); } }
     const m=andar(u,dt); animar(u, m?'Running_A':'Idle'); if (!m) u.orden=null; return; }
   if (u.orden?.tipo==='ir') {                                   // orden del jugador: obedecer antes de pelear
@@ -690,13 +712,14 @@ function moverModelo(u, dt, t) {
   if (u.nave) { u.nave.position.y=-0.2+Math.sin(t*2+u.id)*0.04; u.nave.rotation.z=Math.sin(t*1.6+u.id)*0.05; }
   if (u.montado) { u.montado.patas.forEach((p,k)=>{ const f=t*11+[0,Math.PI,Math.PI,0][k]; p.rotation.x=anda?Math.sin(f)*0.65:0; p.rodilla.rotation.x=anda?Math.max(0,Math.cos(f))*0.9:0; });
     const bote=anda?Math.abs(Math.sin(t*11))*0.07:0; u.montado.position.y=bote; u.o.position.y=0.34+bote; u.montado.cola.rotation.x=0.5+Math.sin(t*5+u.id)*0.2; u.montado.rotation.x=u.golpe>0?-u.golpe*0.35:0; }
+  if (u.carro) { if (anda) { u.carro.ruedas.forEach(w=>w.rotation.x+=dt*5); u.carro.mula.patas.forEach((p,k)=>{ const f=t*8+[0,Math.PI,Math.PI,0][k]; p.rotation.x=Math.sin(f)*0.45; p.rodilla.rotation.x=Math.max(0,Math.cos(f))*0.7; }); } else u.carro.mula.patas.forEach(p=>{ p.rotation.x=0; p.rodilla.rotation.x=0; }); }
   if (u.maquina) { if (anda) u.maquina.ruedas.forEach(r=>r.rotation.x+=dt*6); u.maquina.brazo.rotation.x = u.golpe>0 ? (u.golpe>0.45?(0.8-u.golpe)*4.4:u.golpe*3.4) : 0; }
   g.visible = !u.dentro && (u.equipo===0 || !!ve[u.celda]);
   if (g.visible && u.mixer) u.mixer.update(dt);
 }
 
 // ============================ EDIFICIOS: producción, torres, iglesia ============================
-const poblacion = e => unidades.filter(u=>u.equipo===e&&u.vida>0&&u.tipo!=='noble'&&!u.recluta).length + edificios.filter(b=>b.equipo===e).reduce((n,b)=>n+b.cola.filter(c=>UNIDADES[c]).length,0);
+const poblacion = e => unidades.filter(u=>u.equipo===e&&u.vida>0&&u.tipo!=='noble'&&u.tipo!=='caravana'&&!u.recluta).length + edificios.filter(b=>b.equipo===e).reduce((n,b)=>n+b.cola.filter(c=>UNIDADES[c]).length,0);
 const tope = e => Math.min(160, R.bono(e,'pob') + edificios.filter(b=>b.equipo===e&&b.listo).reduce((n,b)=>n+(EDIFICIOS[b.tipo].pob?EDIFICIOS[b.tipo].pob+(b.tipo==='casa'?3:6)*((b.nivel||1)-1):0),0));
 function encargar(e, que) {
   if (!e.listo) return 'El edificio sigue en obra';
@@ -802,7 +825,7 @@ function rinde(equipo, res) {
   if (equipo) n*=DIFS[S.dif].extra;
   if (c==='campesina' && res==='comida') n*=1.15;
   if (c==='artesana' && res!=='comida') n*=1.1;
-  n*=1+R.bono(equipo,res);
+  n*=1+R.bono(equipo,res); if (res==='comida') n*=M.multComida();
   if (equipo===0) { const p=S.pueblo; n *= p.apoyo>70?1.15:p.apoyo<35?0.8:1; if (p.lider.rasgo==='labrador' && res==='comida') n*=1.25; }
   return n;
 }
@@ -823,13 +846,8 @@ function ponerMesa() {
   escena.add(g); pintarCelda(i);
 }
 function vestirNoble(u, g, equipo) {
-  const traje = {lider:['Knight',/Offhand|Shield|Sword|Helmet/], tesoro:['Barbarian',/Offhand|Shield|Axe|Mug/], guerra:['Knight',/Offhand|2H_|Badge|Rectangle|Spike|Helmet/], voz:['Rogue',/Crossbow|Knife|Throwable/], heraldo:['Rogue_Hooded',/Crossbow|Knife|Throwable/], curandera:['Rogue_Hooded',/Crossbow|Knife|Throwable|Cape/], mercader:['Barbarian',/Offhand|Shield|Axe|Hat/], capitan:['Knight',/Offhand|1H_Sword$|Badge|Rectangle|Spike|Round/], maestra:['Rogue',/Crossbow|Knife|Throwable|Cape/]}[u.rol||'lider'];
-  Object.assign(u, monigote(traje[0], 'noble', equipo, traje[1])); g.add(u.o);
-  if (u.rol==='lider') { u.o.scale.setScalar(0.4); const corona=new THREE.Group();
-    pieza(corona, new THREE.CylinderGeometry(0.34,0.3,0.2,8,1,true), 0xffc933, 0,0,0).material=mate(0xffc933);
-    for (let k=0;k<6;k++) pieza(corona, new THREE.ConeGeometry(0.09,0.24,4), 0xffc933, Math.cos(k*1.047)*0.3, 0.2, Math.sin(k*1.047)*0.3);
-    corona.position.y=2.2; u.o.add(corona); }
-  if (u.rol==='heraldo') { const b=new THREE.Group(); pieza(b, caja(0.03,0.9,0.03), 0x4a2f18, 0,0.45,0); pieza(b, caja(0.3,0.2,0.02), EQUIPOS[equipo].hex, 0.16,0.78,0); b.position.set(0.2,0,0); g.add(b); }
+  Object.assign(u, persona('noble_'+(u.rol||'lider'), u.id, equipo)); g.add(u.o);
+  if (u.rol==='lider') u.o.scale.setScalar(0.38);
 }
 function fundarCorte() {
   const c=castilloDe(0), [x,z]=pos(c.i);
@@ -1061,10 +1079,35 @@ const R = crearReino({THREE, TOTAL, COLS, FILAS, BASES, EQUIPOS, EDIFICIOS, ERAS
   revelar(i,radio){ const [x,z]=pos(i); for (let j=0;j<TOTAL;j++) { const [a,b]=pos(j); if ((a-x)**2+(b-z)**2<radio*radio) visto[j]=1; } nieblaSucia=true; miniSucio=true; },
   irA(i){ [vistaCam.x,vistaCam.z]=pos(i); miniSucio=true; }});
 
+// Estaciones, guerra civil, caravanas, carácter de rivales y guía
+const M = crearMundo2({get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, EQUIPOS, INFLUYENTES,
+  pos, dist, vecinos, anillo, azar, celdaEn, libre:i=>libre(i), eq, res:()=>eq(0).res, castilloDe, esSoldado, crearUnidad, quitar, ir, andar, flota, avisa, pregonar,
+  cronica:t=>R.cronica(t), guerra:(t,m)=>R.guerra(t,m), tiene:id=>R.tiene(id), sala:()=>R.sala, animo, festejar, apoyo:()=>S.pueblo.apoyo,
+  gente:()=>unidades.filter(u=>u.equipo===0&&u.tipo==='aldeano'&&u.vida>0&&!u.recluta),
+  fuerza:t=>unidades.filter(u=>u.equipo===t&&u.vida>0&&esSoldado(u)).length,
+  hay:tipo=>edificios.some(e=>e.equipo===0&&e.tipo===tipo), viendoGente:()=>verGente,
+  alarma:()=>sfx.alarma(), irA:i=>{ [vistaCam.x,vistaCam.z]=pos(i); miniSucio=true; }, nevar:v=>suelo3d&&suelo3d.nevar(v)});
+
+// ---------- fronteras del reino ----------
+const dibujarFronteras = crearFronteras(escena, EQUIPOS.map(t=>t.hex));
+let territorio = new Map(), firmaTerritorio='';
+function calcularTerritorio(forzar) {
+  const fuentes=[];
+  for (const e of edificios) if (e.tipo==='castillo'||e.tipo==='torre') fuentes.push([e.i, e.equipo, e.tipo==='castillo'?19:11]);
+  for (const p of S.pueblos||[]) fuentes.push([p.i, p.dueno, p.dueno<0?5:7]);
+  let vistas=0; for (let i=0;i<TOTAL;i++) vistas+=visto[i];
+  const firma=fuentes.join('|')+'#'+vistas; if (!forzar && firma===firmaTerritorio) return; firmaTerritorio=firma;
+  const mejor=new Map(); territorio=new Map();
+  for (const [c,equipo,radio] of fuentes) { const [x,z]=pos(c);
+    for (const i of anillo(c, Math.ceil(radio/1.7))) { const [a,b]=pos(i), d=Math.hypot(a-x,b-z); if (d>radio || tiles[i]==='agua') continue;
+      const nota=d/radio+(equipo<0?1:0); if (!mejor.has(i) || nota<mejor.get(i)) { mejor.set(i,nota); territorio.set(i,equipo); } } }
+  dibujarFronteras(territorio, pos, celdaEn, visto); miniSucio=true;
+}
+
 // --- ambiente: luz de la plaza y pájaros ---
 const geoFlama = new THREE.IcosahedronGeometry(0.075,0), matFlama = new THREE.MeshBasicMaterial({color:0xffa630});
 const luzPlaza = new THREE.PointLight(0xffa850, 0, 12, 1.4); escena.add(luzPlaza);
-const aves = Array.from({length:12},(_,k)=>{ const g=new THREE.Group(); const alas=[-1,1].map(l=>{ const a=new THREE.Mesh(new THREE.PlaneGeometry(0.28,0.09).rotateX(-Math.PI/2).translate(l*0.14,0,0), new THREE.MeshBasicMaterial({color:0x222a30, side:THREE.DoubleSide})); g.add(a); return a; }); g.alas=alas; g.k=k; escena.add(g); return g; });
+const aves = Array.from({length:12},(_,k)=>{ const g=new THREE.Group(); g.scale.setScalar(0.4); const alas=[-1,1].map(l=>{ const a=new THREE.Mesh(new THREE.PlaneGeometry(0.28,0.09).rotateX(-Math.PI/2).translate(l*0.14,0,0), new THREE.MeshBasicMaterial({color:0x222a30, side:THREE.DoubleSide})); g.add(a); return a; }); g.alas=alas; g.k=k; escena.add(g); return g; });
 function volar(t) {
   for (const g of aves) { const b=(g.k/4)|0, a=t*0.22+b*2.1+(g.k%4)*0.13, r=9+b*4; g.visible=!esNoche();
     g.position.set(vistaCam.x+Math.cos(a)*r+(g.k%4)*0.3, 6+b+Math.sin(t+g.k)*0.3, vistaCam.z+Math.sin(a)*r*0.7); g.rotation.y=-a;
@@ -1084,7 +1127,7 @@ function construirIA(t, tipo) {
 function pensarIA(t) {
   const E=eq(t), c=castilloDe(t); if (!E.vivo || !c) return;
   const D=DIFS[S.dif];
-  E.res.comida+=1.5*D.extra; E.res.madera+=1.2*D.extra; E.res.hierro+=0.25*D.extra; E.res.oro+=0.9*D.extra; E.res.piedra+=0.3*D.extra;
+  E.res.comida+=1.5*D.extra*Math.max(0.75,M.multComida()); E.res.madera+=1.2*D.extra; E.res.hierro+=0.25*D.extra; E.res.oro+=0.9*D.extra; E.res.piedra+=0.3*D.extra;
   const mios=unidades.filter(u=>u.equipo===t&&u.vida>0), aldeanos=mios.filter(u=>u.tipo==='aldeano').length, ejercito=mios.filter(esSoldado);
   if (aldeanos<22 && !c.cola.length) encargar(c,'aldeano');
   const paso=PLAN[E.paso % PLAN.length];
@@ -1093,13 +1136,13 @@ function pensarIA(t) {
     else if (paso==='era') { if (E.era>=3 || !encargar(c,'era')) E.paso++; }
     else if (construirIA(t,paso) || porQueNo(t,paso)) E.paso++;
   }
-  for (const e of edificios) if (e.equipo===t && e.listo && EDIFICIOS[e.tipo].entrena && !e.cola.length && ejercito.length < 8+E.ataques*5) encargar(e, EDIFICIOS[e.tipo].entrena[0]);
+  for (const e of edificios) if (e.equipo===t && e.listo && EDIFICIOS[e.tipo].entrena && !e.cola.length && ejercito.length < 8+E.ataques*5+(PERSONALIDADES[E.perso]?.tropa||0)) encargar(e, EDIFICIOS[e.tipo].entrena[0]);
   if (S.tiempo>D.primero + (t-1)*140 && S.tiempo>E.proximo && ejercito.length>=5+Math.min(8,E.ataques*3)) {
     const vivos=[0,1,2,3].filter(k=>k!==t && eq(k).vivo && hostil(t,k)); if (!vivos.length) return; const blanco = (vivos.includes(0) && (Math.random()<0.45||vivos.length===1)) ? 0 : uno(vivos);
     const obj=castilloDe(blanco); if (!obj) return;
     const [x,z]=pos(obj.i);
     ejercito.forEach(u=>{ u.orden={tipo:'atacar', x, z}; u.camino=null; });
-    E.proximo=S.tiempo+D.cada; E.ataques++;
+    E.proximo=S.tiempo+D.cada*(PERSONALIDADES[E.perso]?.cada||1); E.ataques++;
     if (blanco===0) { avisa(`⚠️ ${EQUIPOS[t].nombre} marcha contra ti con ${ejercito.length} soldados`); sfx.alarma(); }
   }
 }
@@ -1113,9 +1156,10 @@ function limpiar() {
 }
 function nueva(dif) {
   limpiar();
-  S={...R.estadoInicial(dif), semilla:1+azar(1e9), dif, tiempo:0, fin:'', equipos:EQUIPOS.map(()=>({res:{comida:250,madera:250,piedra:100,oro:50,hierro:30}, era:1, mejoras:[], vivo:true, paso:0, proximo:0, ataques:0}))};
+  S={...R.estadoInicial(dif), rios:1, semilla:1+azar(1e9), dif, tiempo:0, fin:'', equipos:EQUIPOS.map(()=>({res:{comida:250,madera:250,piedra:100,oro:50,hierro:30}, era:1, mejoras:[], vivo:true, paso:0, proximo:0, ataques:0}))};
+  S.equipos[4]={res:{comida:0,madera:0,piedra:0,oro:0,hierro:0}, era:1, mejoras:[], vivo:false, paso:0, proximo:0, ataques:0};
   S.pueblo=nuevoPueblo();
-  generarMapa(S.semilla); crearTerreno();
+  generarMapa(S.semilla, S.rios); crearTerreno();
   BASES.forEach((b,t)=>{
     crearEdificio('castillo',t,b,true);
     for (let k=0;k<6;k++) { const [x,z]=pos(b); crearUnidad('aldeano',t, x+Math.cos(k)*2.2, z+Math.sin(k)*2.2); }
@@ -1123,6 +1167,7 @@ function nueva(dif) {
   });
   fundarCorte();
   R.nuevaPartida();
+  M.nuevaPartida(); firmaTerritorio='';
   [vistaCam.x, vistaCam.z]=pos(BASES[0]); vistaCam.dist=innerWidth<760?38:24; vistaCam.giro=0;
   nieblaSucia=true; actualizarNiebla(); seleccion=[]; arrancar();
   avisa('Construye con el panel de la derecha. Aserradero junto al bosque, mina junto a las rocas.');
@@ -1130,23 +1175,36 @@ function nueva(dif) {
 function guardar() {
   if (!S || S.fin) return;
   const d={S, visto:btoa(String.fromCharCode(...visto)), edificios:edificios.map(e=>({tipo:e.tipo,equipo:e.equipo,i:e.i,listo:e.listo,avance:e.avance,vida:e.vida,cola:e.cola,cupo:e.cupo,nivel:e.nivel,cds:e.cds,reloj:e.reloj,giro:e.giro,produce:e.produce,reunion:e.reunion,id:e.id})),
-    unidades:unidades.filter(u=>u.vida>0&&!u.recluta).map(u=>({tipo:u.tipo,equipo:u.equipo,x:u.x,z:u.z,vida:u.vida,oficio:u.oficio,orden:u.orden,pref:u.pref,suelto:u.suelto,rol:u.rol,nombre:u.nombre,guardia:u.guardia,patrulla:u.patrulla,forma:u.forma})), idSig};
+    unidades:unidades.filter(u=>u.vida>0&&!u.recluta&&u.tipo!=='caravana'&&!u.bandido).map(u=>({rebelde:u.rebelde, tipo:u.tipo,equipo:u.equipo,x:u.x,z:u.z,vida:u.vida,oficio:u.oficio,orden:u.orden,pref:u.pref,suelto:u.suelto,rol:u.rol,nombre:u.nombre,guardia:u.guardia,patrulla:u.patrulla,forma:u.forma})), idSig};
   try { localStorage.setItem(CLAVE, JSON.stringify(d)); } catch(err) {}
 }
 function leer() { try { return JSON.parse(localStorage.getItem(CLAVE)); } catch(err) { return null; } }
 function continuar(d) {
-  limpiar(); S=d.S; visto=Uint8Array.from(atob(d.visto), c=>c.charCodeAt(0));
-  generarMapa(S.semilla); crearTerreno(); ponerMesa();
+  limpiar(); S=d.S; S.equipos[4]=S.equipos[4]||{res:{}, era:1, mejoras:[], vivo:false}; visto=Uint8Array.from(atob(d.visto), c=>c.charCodeAt(0));
+  generarMapa(S.semilla, S.rios); crearTerreno(); ponerMesa();
   d.edificios.forEach(e=>crearEdificio(e.tipo,e.equipo,e.i,e.listo,e));
-  R.cargarPartida();
-  idSig=d.idSig; d.unidades.forEach(u=>{ const n=crearUnidad(u.tipo,u.equipo,u.x,u.z,{vida:u.vida, oficio:u.oficio, pref:u.pref||'auto', suelto:u.suelto, rol:u.rol, nombre:u.nombre, guardia:u.guardia, patrulla:u.patrulla, forma:u.forma, orden:u.orden?.tipo==='atacar'?u.orden:null}); n.vida=u.vida; });
-  [vistaCam.x, vistaCam.z]=pos((castilloDe(0)||{i:BASES[0]}).i); nieblaSucia=true; actualizarNiebla(); arrancar();
+  R.cargarPartida(); firmaTerritorio='';
+  [1,2,3].forEach(t=>{ S.equipos[t].perso=S.equipos[t].perso||['guerrero','comerciante','traidor'][t-1]; });
+  idSig=d.idSig; d.unidades.forEach(u=>{ const n=crearUnidad(u.tipo,u.equipo,u.x,u.z,{vida:u.vida, oficio:u.oficio, pref:u.pref||'auto', suelto:u.suelto, rol:u.rol, nombre:u.nombre, guardia:u.guardia, patrulla:u.patrulla, forma:u.forma, rebelde:u.rebelde, orden:u.orden?.tipo==='atacar'?u.orden:null}); n.vida=u.vida; });
+  [vistaCam.x, vistaCam.z]=pos((castilloDe(0)||{i:BASES[0]}).i); nieblaSucia=true; actualizarNiebla(); suelo3d.nevar(M.estacion().nieve); arrancar();
 }
+function exportar() {
+  if (S && !S.fin) guardar();
+  let d=null; try { d=localStorage.getItem(CLAVE); } catch(err) {}
+  if (!d) { avisa('No hay partida para guardar'); return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([d],{type:'application/json'})); a.download='mi-reino.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+$('archivo').addEventListener('change', async ev => {
+  const f=ev.target.files[0]; ev.target.value=''; if (!f) return;
+  try { const d=JSON.parse(await f.text()); if (!d.S || !d.edificios) throw new Error('formato'); continuar(d); avisa('Partida cargada del archivo'); }
+  catch(err) { avisa('Ese archivo no es una partida de Reino'); }
+});
 function arrancar() { $('menu').style.display='none'; pausa=false; miniSucio=true; refrescar(); }
 function menu(titulo='') {
   pausa=true; const g=leer();
   $('menucuerpo').innerHTML = (titulo?`<h3>${titulo}</h3>`:'<p>Levanta tu ciudad, forja tu ejército y conquista los otros tres reinos.</p>')
     + (S && !S.fin ? '<button data-a="seguir"><i>▶️</i>Volver a la partida</button>' : g ? '<button data-a="continuar"><i>💾</i>Continuar partida guardada</button>' : '')
+    + (S&&!S.fin || g ? '<button data-a="exportar"><i>⬇️</i>Guardar partida en un archivo</button>' : '') + '<button data-a="importar"><i>⬆️</i>Cargar partida desde un archivo</button>'
     + '<h3>Partida nueva</h3>' + Object.entries(DIFS).map(([n,v])=>`<button data-a="nueva:${n}"><i>${v.i}</i>${n}<small>${v.nota}</small></button>`).join('')
     + '<div class="t"><b>En computadora:</b> clic para elegir, arrastra para elegir varios soldados, clic derecho para mover o atacar, rueda para acercar, WASD para moverte, Q y E para girar, espacio para pausar.<br><b>En celular:</b> toca para elegir y vuelve a tocar para mover; un dedo mueve el mapa, dos acercan.</div>';
   $('menu').style.display='flex';
@@ -1203,7 +1261,7 @@ function panel() {
 function refrescar() {
   if (!S) return;
   const E=eq(0), ociosos=unidades.filter(u=>u.equipo===0&&u.tipo==='aldeano'&&!u.oficio&&u.vida>0).length;
-  const r = Object.entries(ICO).map(([k,i])=>`<div class="c">${i} ${Math.floor(E.res[k])}</div>`).join('') + `<div class="c">👥 ${poblacion(0)}/${tope(0)}</div><div class="c">😴 ${ociosos}</div><div class="c">✨ ${ERAS[E.era]}</div><div class="c">${S.pueblo.apoyo>70?'😄':S.pueblo.apoyo<35?'😠':'🙂'} ${Math.round(S.pueblo.apoyo)}%</div><div class="c">${esNoche()?'🌙 Noche':'☀️ Día '+(1+Math.floor(S.tiempo/DIA+0.08))}</div><div class="c">⏱️ ${Math.floor(S.tiempo/60)}:${String(Math.floor(S.tiempo%60)).padStart(2,'0')}</div>`;
+  const r = Object.entries(ICO).map(([k,i])=>`<div class="c">${i} ${Math.floor(E.res[k])}</div>`).join('') + `<div class="c">👥 ${poblacion(0)}/${tope(0)}</div><div class="c">😴 ${ociosos}</div><div class="c">✨ ${ERAS[E.era]}</div><div class="c">${M.estacion().i} ${M.estacion().n}</div><div class="c">${S.pueblo.apoyo>70?'😄':S.pueblo.apoyo<35?'😠':'🙂'} ${Math.round(S.pueblo.apoyo)}%</div><div class="c">${esNoche()?'🌙 Noche':'☀️ Día '+(1+Math.floor(S.tiempo/DIA+0.08))}</div><div class="c">⏱️ ${Math.floor(S.tiempo/60)}:${String(Math.floor(S.tiempo%60)).padStart(2,'0')}</div>`;
   if (r!==ultimoRec) $('recursos').innerHTML = ultimoRec = r;
   const h=panel(); if (h!==ultimoHtml && !tocandoPanel) { const y=$('lado').scrollTop; $('lado').innerHTML=ultimoHtml=h; $('lado').scrollTop=y; }
   const c=`<button data-a="pausa">${pausa?'▶️':'⏸️'}</button>`+[1,2,3].map(v=>`<button data-a="vel:${v}" class="${velocidad===v?'on':''}">x${v}</button>`).join('')+`<button data-a="girar">🔄</button><button data-a="mas">＋</button><button data-a="menos">－</button><button data-a="gente">👥</button><button data-a="calidad" class="${alta?'on':''}">✨</button><button data-a="sonido">${sonido?'🔊':'🔇'}</button><button data-a="menu">☰</button>`;
@@ -1216,7 +1274,9 @@ addEventListener('click', ev => {
   const b=ev.target.closest('[data-a]'); if (!b) return;
   if (b.classList.contains('no')) { avisa(b.dataset.porque); return; }
   const [a,v,v2]=b.dataset.a.split(':');
-  if (S && R.boton(a,v,v2)) { refrescar(); return; }
+  if (S && (R.boton(a,v,v2) || M.boton(a))) { refrescar(); M.pintarGuia(); return; }
+  if (a==='exportar') { exportar(); return; }
+  if (a==='importar') { $('archivo').click(); return; }
   if (a==='nueva') nueva(v);
   else if (a==='continuar') continuar(leer());
   else if (a==='seguir') arrancar();
@@ -1351,11 +1411,12 @@ function teclado(dt) {
 
 // ============================ MINIMAPA ============================
 const mini=$('mini'), mc=mini.getContext('2d'); let miniSucio=true;
-const COLOR_MINI={pasto:'#6fa244',bosque:'#356b2e',monte:'#8d8578',agua:'#2f6f9f',piedra:'#c9c9c9',oro:'#ffd23f',hierro:'#c0603a'};
+const COLOR_MINI={pasto:'#6fa244',bosque:'#356b2e',monte:'#8d8578',agua:'#2f6f9f',puente:'#a0764a',piedra:'#c9c9c9',oro:'#ffd23f',hierro:'#c0603a'};
 function dibujarMini() {
   const kx=mini.width/(COLS*2+1), kz=mini.height/(FILAS*1.732);
   mc.fillStyle='#0a0d12'; mc.fillRect(0,0,mini.width,mini.height);
   for (let i=0;i<TOTAL;i++) if (visto[i]) { const [x,z]=pos(i); mc.fillStyle=COLOR_MINI[tiles[i]]; mc.fillRect(x*kx,z*kz,2.2*kx,2*kz); }
+  mc.globalAlpha=0.42; for (const [i,t] of territorio) if (t>=0 && visto[i]) { const [x,z]=pos(i); mc.fillStyle='#'+EQUIPOS[t].hex.toString(16).padStart(6,'0'); mc.fillRect(x*kx,z*kz,2.2*kx,2*kz); } mc.globalAlpha=1;
   for (const e of edificios) if (visto[e.i]) { const [x,z]=pos(e.i); mc.fillStyle='#'+EQUIPOS[e.equipo].hex.toString(16).padStart(6,'0'); const t=e.tipo==='castillo'?7:4; mc.fillRect(x*kx-t/2,z*kz-t/2,t,t); }
   for (const u of unidades) if (u.vida>0 && (u.equipo===0||ve[u.celda])) { mc.fillStyle=u.equipo?'#ff5a40':'#ffffff'; mc.fillRect(u.x*kx-1,u.z*kz-1,2,2); }
   R.mini(mc,kx,kz);
@@ -1406,7 +1467,7 @@ const sfx = {
 };
 
 // ============================ RELOJ PRINCIPAL ============================
-let antes=0, rNiebla=0, rEmpleo=0, rIA=0, rUI=0, rMini=0, rGuardar=0;
+let antes=0, rFront=1, rNiebla=0, rEmpleo=0, rIA=0, rUI=0, rMini=0, rGuardar=0;
 function simular(dt) {
   S.tiempo+=dt;
   for (const e of [...edificios]) pensarEdificio(e,dt);
@@ -1418,7 +1479,7 @@ function simular(dt) {
   rEmpleo+=dt; if (rEmpleo>1) { rEmpleo=0; for (let t=0;t<4;t++) if (eq(t).vivo) empleo(t); }
   rIA+=dt; if (rIA>2) { rIA=0; for (let t=1;t<4;t++) pensarIA(t); }
   vidaPueblo(dt);
-  S.apoyoRef=S.pueblo.apoyo; R.tick(dt);
+  S.apoyoRef=S.pueblo.apoyo; R.tick(dt); M.tick(dt);
   efectos(dt);
 }
 function cuadro(ms) {
@@ -1442,9 +1503,12 @@ function cuadro(ms) {
     uTiempo.value=ms/1000; olas.offset.set((ms*0.000035)%1, (ms*0.000022)%1); if (olasMar) olasMar.offset.copy(olas.offset);
     if (alta && corre && Math.random()<0.5) { const l=unidades.filter(u=>u.camino?.length && !u.dentro && u.grupo.visible && u.tipo!=='barco'); if (l.length) { const u=uno(l); chispa(u.x-Math.sin(u.giro)*0.2, 0.05, u.z-Math.cos(u.giro)*0.2, 0xc9b98a, 0.35, 0.5, true); } }
     escena.fog.near=vistaCam.dist*2.2; escena.fog.far=vistaCam.dist*4.5+40;
-    for (const n of nubes) { n.position.x+=dt*0.5; if (n.position.x>COLS*2+10) n.position.x=-10; }
+    for (const e of edificios) { const arde=e.listo && e.vida<e.max*0.55 && visto[e.i]; e.llamas.visible=arde; if (arde) e.llamas.children.forEach((f,k)=>f.scale.set(1, 0.7+Math.abs(Math.sin(ms/90+k*2+e.id))*(1.6-e.vida/e.max), 1)); if (e.aspas && corre && e.listo) e.aspas.rotation.z+=dt*0.8; if (e.aspas) e.aspas.visible=e.listo; }
+    rFront+=dt; if (rFront>1) { rFront=0; calcularTerritorio(); }
+    if (suelo3d) suelo3d.actualizar();
+    M.musica(audio, sonido && !pausa, !!(S.pueblo.alarma[0] || S.civil));
     marcar(); ponerCamara(); camara.updateMatrixWorld(); render.render(escena,camara); dibujarCapa(dt*Math.max(1,pasos));
-    rUI+=dt; if (rUI>0.25) { rUI=0; refrescar(); tarjeta(); R.pintar(); }
+    rUI+=dt; if (rUI>0.25) { rUI=0; refrescar(); tarjeta(); R.pintar(); M.pintarGuia(); }
     rMini+=dt; if (rMini>0.5||miniSucio) { rMini=0; miniSucio=false; dibujarMini(); }
     rGuardar+=dt; if (rGuardar>15) { rGuardar=0; guardar(); }
   }
@@ -1453,4 +1517,4 @@ function cuadro(ms) {
 addEventListener('pagehide', guardar);
 cargar().then(()=>{ menu(); requestAnimationFrame(cuadro); window.__listo=true; }).catch(err=>{ $('menucuerpo').innerHTML='No se pudo cargar el mundo: '+err.message; console.error(err); });
 // Acceso para pruebas
-window.juego = {calidad, transitable, buscarCamino, actividad, mas, menos, tareaDe, R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};
+window.juego = {M, get territorio(){return territorio;}, calidad, transitable, buscarCamino, actividad, mas, menos, tareaDe, R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};
