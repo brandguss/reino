@@ -2,7 +2,7 @@
 // REINO 3D — sociedad: pan y armas, familias, dinastía, héroes, maravilla,
 // campaña, mercado, espionaje, naturaleza, animales y crónica del reino
 // ============================================================================
-import {CULTURAS_ARQ} from './realista.js?v=2';
+import {CULTURAS_ARQ} from './realista.js?v=3';
 
 const APELLIDOS=['Robles','Salas','Montes','Vega','Lara','Ríos','Ortega','Cruz','Nájera','Ibarra','Duarte','Quiroga','Solís','Bravo','Arriaga','Ledezma'];
 const PILA=['Alba','Bruno','Citlali','Darío','Elena','Fermín','Gala','Héctor','Itzel','Julián','Lucía','Mateo','Nayeli','Oriol','Paz','Ramiro','Sofía','Tadeo','Ximena','Yago'];
@@ -16,7 +16,7 @@ export function crearSociedad(A) {
   let rSeg=0, rPrecio=0, rVida=0, animales=[], fuegos=[], htmlCarta='';
 
   const inicial = () => ({pan:20, armas:14, rey:null, herederos:[], disputa:null, precios:Object.fromEntries(Object.entries(RECURSOS).map(([k,v])=>[k,v.base])), embargo:{}, espia:0,
-    bosque:{}, talado:{}, plantones:[], rotos:{}, maravilla:0, capitulo:0, reyes:[], cuenta:{muertes:0, nacidos:0, heroes:0, espias:0, caidos:0}, reloj:{nacer:40}});
+    pareja:null, hijos:[], objetos:[], equipados:[], pueblosVistos:0, bosque:{}, talado:{}, plantones:[], rotos:{}, maravilla:0, capitulo:0, reyes:[], cuenta:{muertes:0, nacidos:0, heroes:0, espias:0, caidos:0}, reloj:{nacer:40}});
 
   // ---------- familias ----------
   function censar(u, edad) { if (u.equipo===0 && u.tipo!=='noble' && u.tipo!=='caravana' && u.tipo!=='barco' && u.tipo!=='catapulta' && !u.fam) { u.fam=uno(APELLIDOS); u.edad=edad ?? 17+A.azar(30); u.nombre=u.nombre||uno(PILA); } }
@@ -24,7 +24,7 @@ export function crearSociedad(A) {
   function nacimiento() {
     if (A.poblacion(0)>=A.tope(0) || A.res().comida<120) return;
     const c=A.castilloDe(0); if (!c) return; const padres=mios(); if (padres.length<2) return;
-    const p=uno(padres), [x,z]=A.pos(c.i), ang=Math.random()*6.28;
+    const p=uno(padres), [x,z]=A.sitio(c), ang=Math.random()*6.28;
     const u=A.crearUnidad('aldeano',0, x+Math.cos(ang)*2.2, z+Math.sin(ang)*2.2, {fam:p.fam, edad:16, nombre:uno(PILA)});
     A.res().comida-=30; so().cuenta.nacidos++; u.dice={texto:`Soy de los ${u.fam}`, t:4};
     A.cronica(`👶 ${u.nombre} ${u.fam} se suma al pueblo.`);
@@ -152,7 +152,7 @@ export function crearSociedad(A) {
     for (const a of animales) {
       if (a.tipo!=='venado' && a.tipo!=='lobo') continue;
       for (const u of A.unidades) { if (u.equipo!==0 || u.vida<=0 || u.dentro) continue; const d=Math.hypot(u.x-a.x,u.z-a.z);
-        if (a.tipo==='venado' && d<1.6 && (A.esSoldado(u)||u.tipo==='explorador')) { A.res().comida+=45; A.flota(a.x,1,a.z,'+45 🌽 caza'); mudar(a); break; }
+        if (a.tipo==='venado' && d<1.6 && (A.esSoldado(u)||u.tipo==='explorador')) { A.res().comida+=45; A.flota(a.x,1,a.z,'+45 🌽 caza'); if (Math.random()<0.06) hallar('Tus cazadores encontraron algo'); mudar(a); break; }
         if (a.tipo==='lobo' && d<2 && A.esSoldado(u)) { A.flota(a.x,1,a.z,'🐺 cazado'); mudar(a); break; }
         if (a.tipo==='lobo' && d<2.2 && u.tipo==='aldeano') { a.tx=u.x; a.tz=u.z; if (d<0.8) { u.vida=Math.max(1,u.vida-3); u.dice={texto:'¡Lobos!',t:2}; } break; } }
     }
@@ -164,7 +164,7 @@ export function crearSociedad(A) {
     if (!s.avisoMaravilla) { s.avisoMaravilla=1; A.pregonar('¡Comienza la gran maravilla! El mundo mira con envidia'); [1,2,3].forEach(t=>S().dip[t].rel=Math.max(0,S().dip[t].rel-30)); }
     if (!m.listo) return;
     s.maravilla++; if (s.maravilla===1) A.pregonar('La maravilla está en pie. ¡Defiéndela 10 minutos!');
-    if (s.maravilla%90===30) [1,2,3].forEach(t=>{ if (!A.hostil(0,t)) return; const [x,z]=A.pos(m.i); A.unidades.filter(u=>u.equipo===t&&u.vida>0&&A.esSoldado(u)).forEach(u=>{ u.orden={tipo:'atacar',x,z}; u.camino=null; }); });
+    if (s.maravilla%90===30) [1,2,3].forEach(t=>{ if (!A.hostil(0,t)) return; const [x,z]=A.sitio(m); A.unidades.filter(u=>u.equipo===t&&u.vida>0&&A.esSoldado(u)).forEach(u=>{ u.orden={tipo:'atacar',x,z}; u.camino=null; }); });
     if (s.maravilla>=600) A.fin('🏛️ ¡Ganaste! Tu maravilla será recordada por siglos');
   }
 
@@ -179,7 +179,7 @@ export function crearSociedad(A) {
   ];
   function campana() {
     const s=so(), c=CAPITULOS[s.capitulo]; if (!c || !c.metas.every(m=>m[1]())) return;
-    for (const [k,v] of Object.entries(c.premio)) A.res()[k]+=v; s.capitulo++;
+    for (const [k,v] of Object.entries(c.premio)) A.res()[k]+=v; s.capitulo++; hallar('Premio del capítulo');
     A.pregonar(`📖 Capítulo ${c.n} completado`); A.cronica(`📖 Completaste el capítulo ${c.n}.`); A.festejar();
   }
 
@@ -190,13 +190,77 @@ export function crearSociedad(A) {
     if (s.disputa) { s.disputa.t-=dt; if (s.disputa.t<=0) elegirHeredero(A.azar(2), true); }
     rSeg+=dt; if (rSeg<1) return; const paso=rSeg; rSeg=0;
     A.unidades.forEach(u=>censar(u));
-    produccion(); envejecer(paso); fauna(); traiciones(); maravilla(); campana();
+    produccion(); envejecer(paso); vidaFamiliar(paso); fauna(); traiciones(); maravilla(); campana();
     s.reloj.nacer-=paso; if (s.reloj.nacer<=0) { s.reloj.nacer=35+A.azar(30); nacimiento(); }
     if (++rPrecio%5===0) fluctuar();
     if (s.rey) { s.rey.edad+=paso/45; if (s.rey.edad>56 && Math.random()<0.0009*(s.rey.edad-54)) muereRey(); }
     for (let k=s.plantones.length-1;k>=0;k--) { const p=s.plantones[k]; p.t-=paso; if (p.t<=0) { if (!A.ocupado.has(p.i)) { A.tiles[p.i]='bosque'; A.repintar(p.i); } s.plantones.splice(k,1); } }
     for (let k=fuegos.length-1;k>=0;k--) { const f=fuegos[k]; f.t-=paso; A.chispas(f.i); if (f.t<=0) fuegos.splice(k,1); }
     const est=A.estacion(); if (s.ultEst!==est) { s.ultEst=est; if (est===1 && Math.random()<0.4) incendio(); if (est===0 && S().tiempo>600 && Math.random()<0.3) inundacion(); }
+  }
+
+  // ---------- familia real ----------
+  const casaReal = () => so().rey?.casa || so().reyes.at(-1)?.nombre.split(' ')[1] || uno(APELLIDOS);
+  function hijos() {
+    const s=so(); if (!s.pareja || s.hijos.length>=5) return;
+    if (Math.random()<0.012) { const h={nombre:uno(PILA)+' '+casaReal(), edad:0, rasgo:uno(RASGOS_REY)}; s.hijos.push(h); A.pregonar(`👶 Nace ${h.nombre} en la casa real`); A.cronica(`👶 Nace ${h.nombre}, de sangre real.`); A.animo(4); A.festejar(); }
+  }
+  const boda = () => { A.animo(8); A.festejar(); };
+  function casarse(quien) {
+    const s=so(); if (s.pareja || !s.rey) return;
+    if (quien==='pueblo') { const l=mios().filter(u=>u.edad>=18&&u.tipo==='aldeano'); if (!l.length) { A.avisa('No hay candidatos'); return; } const u=uno(l); s.pareja={nombre:`${u.nombre} ${u.fam}`, de:'tu pueblo', edad:u.edad}; A.animo(6); }
+    else { const t=+quien, d=A.dip(t); if (A.hostil(0,t)) { A.avisa('Están en guerra contigo'); return; } if (A.res().oro<150) { A.avisa('La boda cuesta 150 de oro'); return; } A.res().oro-=150; s.pareja={nombre:`${uno(PILA)} de ${A.EQUIPOS[t].nombre}`, de:A.EQUIPOS[t].nombre, edad:18+A.azar(10)}; d.rel=Math.min(100,d.rel+40); }
+    boda(); A.pregonar(`💍 ${s.rey.nombre} se casa con ${s.pareja.nombre}`); A.cronica(`💍 Boda real: ${s.rey.nombre} y ${s.pareja.nombre}.`);
+  }
+  function casarHijo(k, t) {
+    const s=so(), h=s.hijos[k]; if (!h || h.edad<16 || h.casado) return;
+    if (A.hostil(0,t)) { A.avisa('Están en guerra contigo'); return; }
+    h.casado=A.EQUIPOS[t].nombre; A.dip(t).rel=Math.min(100,A.dip(t).rel+35); boda(); A.pregonar(`💍 ${h.nombre} une tu casa con ${h.casado}`); A.cronica(`💍 ${h.nombre} se casó en ${h.casado}.`);
+  }
+  function general(k) {
+    const s=so(), h=s.hijos[k]; if (!h || h.edad<16 || h.general || h.casado) return; const c=A.castilloDe(0); if (!c) return; const [x,z]=A.sitio(c), [nombre,fam]=h.nombre.split(' ');
+    const u=A.crearUnidad('espada',0,x+1.8,z+1.8,{nombre, fam, edad:Math.floor(h.edad), heroe:h.nombre}); u.max*=1.7; u.vida=u.max; h.general=true; A.avisa(`⚔️ ${h.nombre} dirige tus tropas`);
+  }
+  function favorecer(fam) {
+    if (A.res().oro<80) { A.avisa('Favorecer cuesta 80 de oro'); return; } A.res().oro-=80;
+    mios().filter(u=>u.fam===fam).forEach(u=>{ u.max*=1.08; u.vida=u.max; u.dice={texto:'¡Gracias!', t:3}; }); A.animo(3); A.avisa(`La familia ${fam} te lo agradece`);
+  }
+  function contenidoFamilia() {
+    const s=so(); let h=`<h2>👨‍👩‍👧 Familia</h2><p>El juego está en pausa mientras ves esta ventana.</p><h3>👑 Casa real</h3><div class="t">${s.rey?`<b>${s.rey.nombre}</b>, ${Math.floor(s.rey.edad)} años`:'El trono está en disputa'}<br>${s.pareja?`💍 ${s.pareja.nombre} (de ${s.pareja.de})`:'Sin pareja'}</div>`;
+    if (!s.pareja && s.rey) h+='<div class="rejilla">'+bt('boda:pueblo','<b>💍 Casarte en el pueblo</b><small>sube el ánimo</small>')+[1,2,3].filter(t=>A.eq(t).vivo).map(t=>bt('boda:'+t,`<b>💍 Casarte en ${A.EQUIPOS[t].nombre}</b><small>150 🪙 · mejora la relación</small>`,false,A.hostil(0,t))).join('')+'</div>';
+    h+='<h3>Hijos</h3>'+(s.hijos.map((c,k)=>`<div class="t"><b>${c.nombre}</b>, ${Math.floor(c.edad)} años · ${A.rasgo(c.rasgo)}${c.casado?'<br>💍 En '+c.casado:''}${c.general?'<br>⚔️ General':''}<div class="rejilla">`+bt('heredar:'+k,'👑 Nombrar heredero',S().heredero===c.nombre)+(c.edad>=16&&!c.casado&&!c.general?bt('general:'+k,'⚔️ Hacer general')+[1,2,3].filter(t=>A.eq(t).vivo).map(t=>bt(`casarhijo:${k}:${t}`,`💍 Casar en ${A.EQUIPOS[t].nombre}`,false,A.hostil(0,t))).join(''):'')+'</div></div>').join('')||`<div class="t">${s.pareja?'Los hijos llegarán con el tiempo.':'Cásate para tener herederos.'}</div>`);
+    const fams={}; mios().forEach(u=>(fams[u.fam]=fams[u.fam]||[]).push(u));
+    h+='<h3>Familias del pueblo (favorecer: 80 🪙)</h3><div class="rejilla">'+Object.entries(fams).sort((a,b)=>b[1].length-a[1].length).map(([f,l])=>bt('favor:'+f,`<b>${f}</b><small>${l.length} ${l.length>1?"miembros":"miembro"} · ${l.slice(0,3).map(u=>u.nombre).join(', ')}</small>`)).join('')+'</div>';
+    return h;
+  }
+
+  // ---------- objetos y reliquias ----------
+  const OBJETOS={
+    espada:{i:'🗡️', n:'Espada ancestral', nota:'+12% daño', b:{ataque:.12}, precio:350},
+    escudo:{i:'🛡️', n:'Escudo del fundador', nota:'+10% defensa', b:{defensa:.1}, precio:300},
+    cuerno:{i:'🌽', n:'Cuerno de la abundancia', nota:'+15% comida', b:{comida:.15}, precio:300},
+    hacha:{i:'🪓', n:'Hacha de hierro fino', nota:'+15% madera', b:{madera:.15}, precio:250},
+    pico:{i:'⛏️', n:'Pico del maestro', nota:'+15% piedra y hierro', b:{piedra:.15,hierro:.15}, precio:300},
+    cofre:{i:'💰', n:'Sello mercantil', nota:'+20% oro', b:{oro:.2}, precio:400},
+    libro:{i:'📖', n:'Libro de los sabios', nota:'+20% saber', b:{saber:.2}, precio:350},
+    corona:{i:'👑', n:'Corona antigua', nota:'ánimo del pueblo sube solo', b:{}, precio:500}
+  };
+  const bono = k => (S()?.soc?.equipados||[]).reduce((v,id)=>v+(OBJETOS[id]?.b[k]||0),0);
+  function hallar(motivo) {
+    const s=so(), faltan=Object.keys(OBJETOS).filter(k=>!s.objetos.includes(k)); if (!faltan.length) return;
+    const k=uno(faltan); s.objetos.push(k); A.pregonar(`🎒 ${motivo}: ${OBJETOS[k].n}`); A.cronica(`🎒 Se obtuvo ${OBJETOS[k].n}.`);
+  }
+  function equipar(k) { const s=so(), n=s.equipados.indexOf(k); if (n>=0) s.equipados.splice(n,1); else if (s.equipados.length>=3) A.avisa('Solo puedes usar 3 a la vez: quita uno'); else if (s.objetos.includes(k)) s.equipados.push(k); }
+  function comprarObjeto(k) { const s=so(), o=OBJETOS[k]; if (s.objetos.includes(k)) return; if (!hayMercado()) { A.avisa('Construye un mercado'); return; } if (A.res().oro<o.precio) { A.avisa('Te falta oro'); return; } A.res().oro-=o.precio; s.objetos.push(k); }
+  function contenidoObjetos() {
+    const s=so(); const tarjeta=(k,a,pie,on,no)=>bt(`${a}:${k}`,`<b>${OBJETOS[k].i} ${OBJETOS[k].n}</b><small>${OBJETOS[k].nota}</small><small>${pie}</small>`,on,no);
+    return `<h2>🎒 Objetos</h2><p>Puedes tener activos hasta 3 (${s.equipados.length}/3). El juego está en pausa.</p><h3>Tu tesoro</h3>`+(s.objetos.length?'<div class="rejilla">'+s.objetos.map(k=>tarjeta(k,'equipar',s.equipados.includes(k)?'✅ Activo (toca para quitar)':'Toca para activar',s.equipados.includes(k))).join('')+'</div>':'<div class="t">Aún no tienes objetos. Completa capítulos, caza, gana pueblos o compra en el mercado.</div>')
+      +'<h3>En venta (pide mercado)</h3><div class="rejilla">'+Object.keys(OBJETOS).filter(k=>!s.objetos.includes(k)).map(k=>tarjeta(k,'obtener',OBJETOS[k].precio+' 🪙',false,!hayMercado()||A.res().oro<OBJETOS[k].precio)).join('')+'</div>';
+  }
+  function vidaFamiliar(paso) {
+    const s=so(); s.hijos.forEach(h=>h.edad+=paso/20); hijos();
+    if (s.equipados.includes('corona')) A.animo(0.03*paso);
+    const n=S().pueblos.filter(p=>p.dueno===0).length; if (n>s.pueblosVistos) hallar('El pueblo te entrega una reliquia'); s.pueblosVistos=n;
   }
 
   // ---------- carta de sucesión ----------
@@ -234,6 +298,13 @@ export function crearSociedad(A) {
     if (a==='espia') { espiar(v, +v2); return true; }
     if (a==='embargo') { if (!hayMercado()) { A.avisa('Construye un mercado'); return true; } const t=+v; s.embargo[t]=!s.embargo[t]; if (s.embargo[t]) { S().dip[t].rel=Math.max(0,S().dip[t].rel-20); A.cronica(`⛔ Embargo contra ${A.EQUIPOS[t].nombre}.`); } return true; }
     if (a==='adoptar') { if (S().estilo===v) return true; if (A.res().oro<250) { A.avisa('Cambiar cuesta 250 de oro'); return true; } A.res().oro-=250; A.adoptar(v); return true; }
+    if (a==='boda') { casarse(v); return true; }
+    if (a==='casarhijo') { casarHijo(+v,+v2); return true; }
+    if (a==='general') { general(+v); return true; }
+    if (a==='heredar') { if (s.hijos[+v]) { S().heredero=s.hijos[+v].nombre; A.avisa(`👑 Heredero: ${S().heredero}`); } return true; }
+    if (a==='favor') { favorecer(v); return true; }
+    if (a==='equipar') { equipar(v); return true; }
+    if (a==='obtener') { comprarObjeto(v); return true; }
     if (a==='replantar') { replantar(A.seleccion[0]); return true; }
     if (a==='puente') { puente(A.seleccion); return true; }
     return false;
@@ -245,8 +316,8 @@ export function crearSociedad(A) {
     const casa=uno(APELLIDOS), u=lider(); coronar({nombre:(u?.nombre||uno(PILA)).split(' ')[0]+' '+casa, casa, edad:28+A.azar(10), rasgo:S().pueblo.lider.rasgo});
     poblarAnimales();
   }
-  function cargarPartida() { if (!S().soc) { nuevaPartida(); return; } fuegos=[]; poblarAnimales(); }
+  function cargarPartida() { if (!S().soc) { nuevaPartida(); return; } const d=inicial(); for (const k in d) if (S().soc[k]===undefined) S().soc[k]=d[k]; fuegos=[]; poblarAnimales(); }
 
-  return {tick, boton, animar, contenido, resumen, pintarCarta, nuevaPartida, cargarPartida, aplicarMapa, talar, caido, experiencia, censar, CAPITULOS,
+  return {bono, hallar, contenidoFamilia, contenidoObjetos, tick, boton, animar, contenido, resumen, pintarCarta, nuevaPartida, cargarPartida, aplicarMapa, talar, caido, experiencia, censar, CAPITULOS,
     armas:()=>so()?.armas||0, gastarArma:()=>{ so().armas-=1; }, embargado:t=>!!so()?.embargo[t], coronar, muereRey, get animales(){return animales;}};
 }

@@ -60,6 +60,7 @@ let E = ESTILOS.castellana, NIVEL = 2;
 class Obra {
   constructor() { this.partes={}; }
   add(mat, geom, color, x=0, y=0, z=0, rx=0, ry=0, rz=0, escalaUV=1.6) {
+    if (this.edificio && NIVEL===5 && mat==='teja') color=0xd8a62f;   // nivel 5: tejados dorados
     // nivel 1: construcciones humildes de madera o adobe, techo de paja
     if (this.edificio && NIVEL===1) { if (mat==='piedra') { mat=E.adobe?'liso':'madera'; color=E.adobe?0xb58c62:0x93714c; } else if (mat==='teja') { mat='paja'; color=0xb99752; } }
     const g = geom.index ? geom.toNonIndexed() : geom;
@@ -128,7 +129,7 @@ const TELA = {blue:0x2f558c, red:0x93362b, green:0x3d6e43, yellow:0xb1872e};
 const TEJA = {blue:0x4a5d78, red:0x95503a, green:0x56714f, yellow:0xa9793a};
 
 function casaBase(o, al, w, d, h, techo, matTecho, x=0, z=0, pisos=1) {
-  if (NIVEL===3) { h*=1.3; pisos++; }
+  if (NIVEL>=3) { h*=1.3; pisos++; }
   if (NIVEL===1) { h*=0.85; w*=0.92; }
   o.caja('piedra',PIEDRA2,w+0.06,0.1,d+0.06,x,0,z);
   o.caja(NIVEL===1&&!E.adobe?'madera':E.muro, NIVEL===1&&!E.adobe?0x9a7750:YESO, w,h,d,x,0.1,z);
@@ -216,7 +217,7 @@ function piramide(o, c) {
   o.caja('liso',YESO,0.56,0.4,0.4,0,1.18,-0.1); o.caja('liso',0x1c1712,0.2,0.28,0.03,0,1.18,0.11); o.caja('liso',0x9a3526,0.64,0.09,0.48,0,1.58,-0.1); o.cuatro('paja',0xc2a35c,0.66,0.48,0.52,0,1.67,-0.1);
   for (const x of [-0.6,0.6]) { o.cil('piedra',PIEDRA2,0.1,0.07,0.34,x,0,0.82,8); o.cono('liso',0xff8a2a,0.07,0.2,x,0.34,0.82,6); }
   for (const x of [-0.42,0.42]) estandarte(o,x,0.88,0.2,TELA[c],0.8);
-  if (NIVEL===3) { for (const x of [-0.62,0.62]) { o.caja('piedra',PIEDRA,0.34,0.75,0.34,x,0.3,-0.5); o.caja('liso',0x9a3526,0.4,0.07,0.4,x,1.05,-0.5); o.cuatro('paja',0xc2a35c,0.42,0.32,0.42,x,1.12,-0.5); } o.cono('liso',0xe8b93a,0.09,0.3,0,2.14,-0.1,6); }
+  if (NIVEL>=3) { for (const x of [-0.62,0.62]) { o.caja('piedra',PIEDRA,0.34,0.75,0.34,x,0.3,-0.5); o.caja('liso',0x9a3526,0.4,0.07,0.4,x,1.05,-0.5); o.cuatro('paja',0xc2a35c,0.42,0.32,0.42,x,1.12,-0.5); } o.cono('liso',0xe8b93a,0.09,0.3,0,2.14,-0.1,6); }
 }
 function adornos(o, nombre, c) {
   // nivel 3: estandartes, faroles, remates dorados y una torrecilla anexa
@@ -225,6 +226,14 @@ function adornos(o, nombre, c) {
   o.cil('piedra',PIEDRA2,0.98,1.02,0.035,0,0,0,18);
   if (!['castle','wall_straight','tower_A','windmill','church'].includes(nombre)) torreRedonda(o,-0.68,-0.55,0.15,1.15,TEJA[c],9);
   if (nombre==='castle') { for (const [x,z] of [[-0.45,-0.72],[0.45,-0.72]]) torreRedonda(o,x,z,0.13,1.5,TEJA[c],9); o.cono('liso',0xe8b93a,0.07,0.3,0.36,2.55,-0.46,6); }
+  // nivel 4: muralla baja propia y postes de esquina
+  if (NIVEL>=4) { for (const [x,z,w,d] of [[0,-0.93,1.7,0.09],[-0.93,0,0.09,1.7],[0.93,0,0.09,1.7],[-0.62,0.93,0.55,0.09],[0.62,0.93,0.55,0.09]]) { o.caja('piedra',PIEDRA,w,0.2,d,x,0,z); }
+    for (const x of [-0.93,0.93]) for (const z of [-0.93,0.93]) { o.caja('piedra',PIEDRA2,0.18,0.42,0.18,x,0,z); o.cono('teja',TEJA[c],0.15,0.2,x,0.42,z,4); }
+    if (!['castle','wall_straight','tower_A','windmill','church'].includes(nombre)) torreRedonda(o,0.68,-0.6,0.13,1.35,TEJA[c],9); }
+  // nivel 5: monumento, braseros y remates de oro
+  if (NIVEL>=5) { o.caja('piedra',PIEDRA2,0.2,0.22,0.2,-0.52,0,0.78); o.caja('liso',0xe8b93a,0.09,0.24,0.07,-0.52,0.22,0.78); o.add('liso', new THREE.IcosahedronGeometry(0.06,1), 0xe8b93a, -0.52,0.52,0.78);
+    for (const x of [-0.28,0.28]) { o.cil('piedra',PIEDRA2,0.07,0.05,0.2,x,0,0.93,8); o.cono('liso',0xff8a2a,0.055,0.15,x,0.2,0.93,6); }
+    for (const x of [-0.93,0.93]) for (const z of [-0.93,0.93]) o.add('liso', new THREE.IcosahedronGeometry(0.055,0), 0xe8b93a, x,0.66,z); }
   if (nombre==='tower_A') { o.cil('piedra',PIEDRA2,0.52,0.56,0.35,0,0,0,12); }
 }
 // Gran maravilla de cada cultura
@@ -317,7 +326,7 @@ export function modeloEdificio(geo, nombre, color, cultura='castellana', nivel=2
     if (nombre==='wall_straight') EDIF.wall_straight(o);
     else if (nombre==='maravilla') maravilla(o,color);
     else if (nombre==='castle' && cultura==='mexica') piramide(o,color);
-    else { (EDIF[nombre]||EDIF.home_A)(o,color,al); if (nivel===3) adornos(o,nombre,color); }
+    else { (EDIF[nombre]||EDIF.home_A)(o,color,al); if (nivel>=3) adornos(o,nombre,color); }
   }, true);
   E=ESTILOS.castellana; NIVEL=2; PIEDRA=E.piedra; PIEDRA2=E.piedra2; YESO=E.yeso; VIGA=E.viga;
   return clave;
@@ -478,7 +487,7 @@ export function persona(estilo, variante, equipo, cultura='castellana') {
 }
 
 // ============================ TERRENO CONTINUO ============================
-export function crearSuelo({tiles, celdaEn, ocupado, ruido, COLS, FILAS, altura, caminos}) {
+export function crearSuelo({tiles, celdaEn, ocupado, ruido, COLS, FILAS, altura, pisado}) {
   const paso=0.48, x0=-2, z0=-2, nx=Math.ceil((COLS*2+4)/paso)+1, nz=Math.ceil((FILAS*1.7320508+4)/paso)+1, total=nx*nz;
   const pos=new Float32Array(total*3), colores=new Float32Array(total*3), base=new Float32Array(total*3), uv=new Float32Array(total*2);
   const celdas=new Int32Array(total*3), porCelda=Array.from({length:COLS*FILAS},()=>[]);
@@ -504,10 +513,8 @@ export function crearSuelo({tiles, celdaEn, ocupado, ruido, COLS, FILAS, altura,
     const p=paleta[t]||paleta.pasto, n1=ruido(x/6.5,z/6.5), n2=ruido(x/1.1+9,z/1.1+2);
     c1.set(p[0]); c2.set(p[1]); c1.lerp(c2, Math.min(1,Math.max(0,(n1-0.35)*3))); c2.set(p[2]); c1.lerp(c2, Math.min(1,Math.max(0,(ruido(x/13+30,z/13)-0.52)*4)));
     c1.multiplyScalar(0.9+n2*0.22);
-    // tierra pisada alrededor de las construcciones
-    const e=ocupado().get(i); if (e && e.tipo!=='muralla') c1.lerp(tierra, 0.55+n2*0.35);
-    // caminos de tierra entre los edificios
-    if (caminos().has(i) && !e) c1.lerp(tierra, 0.4+n2*0.45);
+    // tierra pisada y senderos, según la distancia real a cada edificio
+    const pis=pisado(x,z); if (pis>0) c1.lerp(tierra, Math.min(1,pis*(0.75+n2*0.5)));
     if (t==='colina') c1.multiplyScalar(1+Math.min(0.22, pos[k*3+1]*0.3));
     if (m>0.1) c1.lerp(arena, Math.min(1,(m-0.1)*3.2));
     if (m>0.55) c1.lerp(fondo, Math.min(1,(m-0.55)*2.6));
@@ -537,19 +544,29 @@ export function crearFronteras(escena, colores) {
   let malla=null;
   const mat=new THREE.MeshBasicMaterial({vertexColors:true, transparent:true, depthWrite:false, side:THREE.DoubleSide});
   const c=new THREE.Color();
-  return function dibujar(celdas, pos, celdaEn, visto) {
-    const v=[], col=[];
-    const quad=(a,b,cc,d,color,a1,a2)=>{ c.set(color); for (const [p,al] of [[a,a1],[b,a1],[cc,a2],[a,a1],[cc,a2],[d,a2]]) { v.push(...p); col.push(c.r,c.g,c.b,al); } };
-    for (const [i,eq] of celdas) {
-      if (!visto[i]) continue; const [x,z]=pos(i), color=colores[eq]??0xf2ead8, fuerte=eq<0?0.55:0.95;
-      for (let k=0;k<6;k++) { const a=k*PI/3, j=celdaEn(x+Math.cos(a)*2, z+Math.sin(a)*2); if (celdas.get(j)===eq) continue;
-        const p=(ang,r)=>[x+Math.cos(ang)*r, 0.075, z+Math.sin(ang)*r];
-        const e1=a-PI/6, e2=a+PI/6, R=1.1547;
-        // línea de frontera (dorada la tuya) y franja ancha del color del reino
-        quad(p(e1,R), p(e2,R), p(e2,R-0.24), p(e1,R-0.24), eq===0?0xffd45a:color, fuerte, fuerte);
-        if (eq>=0) quad(p(e1,R-0.24), p(e2,R-0.24), p(e2,R-1.05), p(e1,R-1.05), color, 0.7, 0.05);
+  // fuentes: [x, z, radio, equipo]. Contorno suave (marching squares) de la zona de cada reino
+  return function dibujar(fuentes, {ancho, largo, visible, altura, ruido}) {
+    const P=0.7, nx=Math.ceil(ancho/P)+3, nz=Math.ceil(largo/P)+3, v=[], col=[];
+    const equipos=[...new Set(fuentes.map(f=>f[3]))], notas=equipos.map(()=>new Float32Array(nx*nz).fill(9));
+    for (const [fx,fz,r,eq] of fuentes) { const t=notas[equipos.indexOf(eq)];
+      for (let b=Math.max(0,((fz-r*1.3)/P)|0); b<Math.min(nz,(fz+r*1.3)/P+2); b++) for (let a=Math.max(0,((fx-r*1.3)/P)|0); a<Math.min(nx,(fx+r*1.3)/P+2); a++) {
+        const x=a*P-1, z=b*P-1, k=b*nx+a, n=Math.hypot(x-fx+(ruido(x/3,z/3)-0.5)*2.4, z-fz+(ruido(x/3+20,z/3+7)-0.5)*2.4)/r + (eq<0?0.25:0); if (n<t[k]) t[k]=n; } }
+    equipos.forEach((eq,q)=>{
+      const f=new Float32Array(nx*nz); for (let k=0;k<f.length;k++) { let otro=9; for (let o=0;o<equipos.length;o++) if (o!==q) otro=Math.min(otro,notas[o][k]); f[k]=Math.min(1-notas[q][k], (otro-notas[q][k])*0.5+0.004); }
+      const color=eq===0?0xffd45a:(colores[eq]??0xf2ead8), banda=colores[eq];
+      for (let b=0;b<nz-1;b++) for (let a=0;a<nx-1;a++) {
+        const k=b*nx+a, e=[[a,b,f[k]],[a+1,b,f[k+1]],[a+1,b+1,f[k+nx+1]],[a,b+1,f[k+nx]]], cortes=[];
+        for (let s=0;s<4;s++) { const p=e[s], o=e[(s+1)%4]; if ((p[2]>0)!==(o[2]>0)) { const t=p[2]/(p[2]-o[2]); cortes.push([(p[0]+(o[0]-p[0])*t)*P-1, (p[1]+(o[1]-p[1])*t)*P-1]); } }
+        if (cortes.length<2) continue;
+        const [[x1,z1],[x2,z2]]=cortes; if (!visible(x1,z1)) continue;
+        // hacia adentro = hacia donde crece el campo
+        let gx=(f[k+1]-f[k])+(f[k+nx+1]-f[k+nx]), gz=(f[k+nx]-f[k])+(f[k+nx+1]-f[k+1]); const g=Math.hypot(gx,gz)||1; gx/=g; gz/=g;
+        const pt=(x,z,d)=>{ const X=x+gx*d, Z=z+gz*d; return [X, Math.max(0,altura(X,Z))+0.1, Z]; };
+        const tira=(d1,d2,cl,a1,a2)=>{ c.set(cl); const q1=pt(x1,z1,d1), q2=pt(x2,z2,d1), q3=pt(x2,z2,d2), q4=pt(x1,z1,d2); for (const [p,al] of [[q1,a1],[q2,a1],[q3,a2],[q1,a1],[q3,a2],[q4,a2]]) { v.push(...p); col.push(c.r,c.g,c.b,al); } };
+        tira(-0.04,0.16,color,eq<0?0.45:0.95,eq<0?0.45:0.95);
+        if (eq>=0) tira(0.16,1.1,banda,0.55,0.02);
       }
-    }
+    });
     if (malla) { escena.remove(malla); malla.geometry.dispose(); }
     const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v,3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col,4));
     malla=new THREE.Mesh(g,mat); malla.frustumCulled=false; malla.renderOrder=2; escena.add(malla);

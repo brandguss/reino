@@ -45,7 +45,7 @@ export function crearMundo2(A) {
     const tropa = A.unidades.filter(u=>u.equipo===0&&u.vida>0&&A.esSoldado(u)&&u.tipo!=='catapulta');
     const desertan = tropa.slice(0, Math.floor(tropa.length*0.4));
     const gente = A.gente().slice(0, Math.min(6, Math.floor(A.gente().length*0.2)));
-    const [cx,cz]=A.pos(c.i), sitios=A.anillo(c.i,9).filter(i=>A.libre(i) && A.dist(i,c.i)>12);
+    const [cx,cz]=A.sitio(c), sitios=A.anillo(c.i,9).filter(i=>A.libre(i) && A.dist(i,c.i)>12);
     const base = sitios.length ? A.pos(sitios[A.azar(sitios.length)]) : [cx+10,cz];
     const tipos = [...desertan.map(u=>u.tipo), ...gente.map(()=>'milicia')];
     while (tipos.length<6) tipos.push('milicia');
@@ -71,7 +71,7 @@ export function crearMundo2(A) {
   }
   function mandarCaravana(origen, destino, equipo) {
     const sale=A.vecinos(origen.i).find(j=>A.libre(j)); if (sale===undefined) return null;
-    const [x,z]=A.pos(sale), [dx,dz]=A.pos(destino.i);
+    const [x,z]=A.pos(sale), [dx,dz]=A.sitio(destino);
     return A.crearUnidad('caravana', equipo, x, z, {ruta:{ox:x, oz:z, dx, dz, vuelta:false, origen:origen.id, n:destino.n, paga:Math.round(18+A.dist(origen.i,destino.i)*0.9)}});
   }
   function caravana(u, dt) {
@@ -115,7 +115,7 @@ export function crearMundo2(A) {
       if (E.perso==='guerrero') d.rel=Math.max(0,d.rel-1.5);
       if (E.perso==='traidor' && d.estado!=='guerra' && d.estado!=='tributario' && suyo>=8 && mio<suyo*0.6 && Math.random()<0.1) A.guerra(t, `🐍 ${nom} rompe el pacto y te ataca a traición`);
       if (s.tiempo>900 && Math.random()<0.02) { const o=[1,2,3].find(o=>o!==t&&A.eq(o).vivo); if (o) { A.cronica(`⚔️ ${nom} y ${A.EQUIPOS[o].nombre} pelean en sus fronteras.`); A.avisa(`${nom} ataca a ${A.EQUIPOS[o].nombre}`);
-        const c=A.castilloDe(o); if (c) { const [x,z]=A.pos(c.i); A.unidades.filter(u=>u.equipo===t&&u.vida>0&&A.esSoldado(u)).slice(0,6).forEach(u=>{ u.orden={tipo:'atacar',x,z}; u.camino=null; }); } } }
+        const c=A.castilloDe(o); if (c) { const [x,z]=A.sitio(c); A.unidades.filter(u=>u.equipo===t&&u.vida>0&&A.esSoldado(u)).slice(0,6).forEach(u=>{ u.orden={tipo:'atacar',x,z}; u.camino=null; }); } } }
     });
   }
 
@@ -130,7 +130,7 @@ export function crearMundo2(A) {
     if (k===3) { const R=A.res(); R.comida=Math.max(0, R.comida-A.gente().length*0.09); if (R.comida<=0) A.animo(-0.25); }
     // descontento sostenido = guerra civil
     if (!s.civil) { if (A.apoyo()<30 && s.tiempo>240 && !(s.esperaCivil>0)) { s.enojo=(s.enojo||0)+1; if (s.enojo===20) A.pregonar('El pueblo murmura contra ti… mejora su ánimo'); if (s.enojo>=75) { s.enojo=0; levantamiento(); } } else s.enojo=Math.max(0,(s.enojo||0)-2); }
-    else { s.civil.t++; const l=rebeldes(), c=A.castilloDe(0); if (!l.length) finCivil('victoria'); else if (c) { const [x,z]=A.pos(c.i); l.forEach(u=>{ if (!u.orden&&!u.obj) u.orden={tipo:'atacar',x,z}; }); } }
+    else { s.civil.t++; const l=rebeldes(), c=A.castilloDe(0); if (!l.length) finCivil('victoria'); else if (c) { const [x,z]=A.sitio(c); l.forEach(u=>{ if (!u.orden&&!u.obj) u.orden={tipo:'atacar',x,z}; }); } }
     rIA++; if (rIA%40===0) comercio(); if (rIA%20===0) caracter(); if (rIA%240===0 && s.tiempo>420) bandidos();
     if (s.guia>=0) revisarGuia();
   }
