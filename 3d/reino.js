@@ -75,7 +75,7 @@ const SUCESOS = [
   ['🌧️ Vienen lluvias muy buenas.', false, ['Sembrar más',{comida:120},2], ['Celebrar',{comida:-30},10]]
 ];
 
-import {PERSONALIDADES as PERS} from './mundo2.js?v=1';
+import {PERSONALIDADES as PERS} from './mundo2.js?v=2';
 
 export function crearReino(A) {
   const {THREE} = A;
@@ -87,7 +87,7 @@ export function crearReino(A) {
   // ---------- bonificaciones (investigación + gobierno + religión + influyentes) ----------
   function bono(equipo, k) {
     const s=S(); if (!s || !s.tech) return 0;
-    if (equipo!==0) return 0;
+    if (equipo!==0) return 0;   // los bonos de cultura se suman aparte
     let v=0;
     for (const id of s.tech) v+=NODOS[id].b[k]||0;
     v+=GOBIERNOS[s.gob].b[k]||0;
@@ -124,7 +124,7 @@ export function crearReino(A) {
     const s=S(); if (s.pueblos.length>=18) return;
     const i=sitioPueblo(); if (i<0) return;
     const n=s.pueblos.length;
-    const p={i, nombre:NOMBRES_P[n], lider:LIDERES[A.azar(LIDERES.length)], religion:A.uno(Object.keys(RELIGIONES)), cultura:A.uno(CULTURA_PUEBLO),
+    const p={estilo:A.uno(['castellana','nordica','mexica','andalusi','oriental']), i, nombre:NOMBRES_P[n], lider:LIDERES[A.azar(LIDERES.length)], religion:A.uno(Object.keys(RELIGIONES)), cultura:A.uno(CULTURA_PUEBLO),
       nivel:1, def:40+A.azar(30), dueno:-1, rel:35+A.azar(25), leal:60, politica:null, reloj:0, cd:0};
     s.pueblos.push(p); dibujarPueblo(n);
     if (avisar) { A.pregonar(`Nace el pueblo de ${p.nombre}, lo guía ${p.lider}`); cronica(`🛖 Se fundó ${p.nombre} (${p.cultura}, fe ${p.religion}). Líder: ${p.lider}.`); }
@@ -137,13 +137,13 @@ export function crearReino(A) {
     const [x,y]=A.pos(p.i), g=new THREE.Group(); g.position.set(x,0,y);
     const col=p.dueno<0?'yellow':A.EQUIPOS[p.dueno].color;
     const casa=(nombre,a,b,esc)=>{ const m=A.malla(nombre,esc); m.position.set(a,0,b); g.add(m); };
-    casa(`${p.nivel>=3?'tavern':'home_A'}_${col}`,0,0,p.nivel>=2?1.15:0.95);
+    casa(A.modelo(p.nivel>=3?'tavern':'home_A', col, p.estilo, p.nivel),0,0,p.nivel>=2?1.15:0.95);
     const anexos=A.vecinos(p.i).filter(j=>A.tiles[j]==='pasto'&&!A.ocupado.has(j));
     A.reserva.add(p.i);
-    anexos.slice(0, p.nivel*2-1).forEach((j,k)=>{ const [a,b]=A.pos(j); A.reserva.add(j); casa(k===3?`well_${col}`:`home_${k%2?'B':'A'}_${col}`, a-x, b-y, 0.85); A.pintarCelda(j); });
+    anexos.slice(0, p.nivel*2-1).forEach((j,k)=>{ const [a,b]=A.pos(j); A.reserva.add(j); casa(k===3?`well_${col}`:A.modelo(`home_${k%2?'B':'A'}`, col, p.estilo, p.nivel), a-x, b-y, 0.85); A.pintarCelda(j); });
     A.pintarCelda(p.i);
     const bandera=A.malla(`flag_${p.dueno<0?'yellow':A.EQUIPOS[p.dueno].color}`,1.8); bandera.position.set(0.9,0,0.8); g.add(bandera);
-    const gente=[0,1].map(k=>{ const m=A.monigote('','aldeano', Math.max(0,p.dueno), n*2+k); m.o.position.set(k?-1.1:1.2, 0, k?0.9:1.2); m.a=k*3; g.add(m.o); m.acciones.Idle.play(); return m; });
+    const gente=[0,1].map(k=>{ const m=A.monigote('','aldeano', Math.max(0,p.dueno), n*2+k, p.estilo); m.o.position.set(k?-1.1:1.2, 0, k?0.9:1.2); m.a=k*3; g.add(m.o); m.acciones.Idle.play(); return m; });
     A.escena.add(g); zonas[n]={g, gente};
   }
   function dueno(n, equipo, como) {
@@ -261,7 +261,7 @@ export function crearReino(A) {
   const hayJuzgado = () => A.edificios.some(e=>e.equipo===0&&e.tipo==='juzgado'&&e.listo);
 
   // ---------- paneles ----------
-  function menuArriba() { const s=S(); return `<div class="fila">`+[['gobierno','🏛️','Gobierno'],['ciencia','🔬','Ciencia'],['mundo','🤝','Mundo'],['cronica','📜','Crónica']].map(([k,i,n])=>`<button data-a="sala:${k}">${i}<small>${n}</small></button>`).join('')+'</div>'+(s.inv?`<div class="t">🔬 ${NODOS[s.inv.id].n}<div class="barra"><b style="width:${s.inv.t/s.inv.dur*100}%"></b></div></div>`:''); }
+  function menuArriba() { const s=S(); return `<div class="fila">`+[['reino','👑','Reino'],['gobierno','🏛️','Gobierno'],['ciencia','🔬','Ciencia'],['mundo','🤝','Mundo'],['cronica','📜','Crónica']].map(([k,i,n])=>`<button data-a="sala:${k}">${i}<small>${n}</small></button>`).join('')+'</div>'+(s.inv?`<div class="t">🔬 ${NODOS[s.inv.id].n}<div class="barra"><b style="width:${s.inv.t/s.inv.dur*100}%"></b></div></div>`:''); }
   function panelPuebloLibre(n) {
     const p=S().pueblos[n]; if (!p) return '';
     let h=`<div class="t"><b>🛖 ${p.nombre}</b> · nivel ${p.nivel}<br>${p.dueno<0?'Pueblo libre':p.dueno===0?'Parte de tu reino':'De '+A.EQUIPOS[p.dueno].nombre}<br>👤 ${p.dueno===0?'Representante: '+p.rep:'Líder: '+p.lider}<br>🎭 ${p.cultura} · 🙏 ${p.religion}<br>`
@@ -274,6 +274,7 @@ export function crearReino(A) {
   const bt = (a,texto,activo,no) => `<button data-a="${a}" class="${activo?'on':''}${no?' no':''}" data-porque="${no||''}">${texto}</button>`;
   function contenido() {
     const s=S();
+    if (sala==='reino') return A.contenidoReino();
     if (sala==='ciencia') return `<h2>🔬 Árbol de investigación</h2><p>${s.inv?`Investigando <b>${NODOS[s.inv.id].n}</b>: ${Math.ceil(s.inv.dur-s.inv.t)} s (el juego está en pausa mientras ves esta ventana)`:'Elige un avance. Cada rama se desbloquea de arriba hacia abajo.'}</p><div class="ramas">`+RAMAS.map(r=>`<div><h3>${r.n}</h3>`+r.nodos.map(([id])=>{ const n=NODOS[id], ok=tiene(id), no=ok?'':porQueNodo(n); return bt('inv:'+id, `<b>${ok?'✅':n.i} ${n.n}</b><small>${n.ayuda}</small>${ok?'':`<small>${A.costeTexto(costeNodo(n))}</small>`}`, ok||s.inv?.id===id, no&&!ok&&s.inv?.id!==id?no:''); }).join('<div class="flecha">▼</div>')+'</div>').join('')+'</div>';
     if (sala==='gobierno') return `<h2>🏛️ Gobierno del reino</h2><h3>Forma de gobierno (cambiar: 100 🪙)</h3><div class="rejilla">`+Object.entries(GOBIERNOS).map(([k,v])=>bt('gob:'+k,`<b>${v.i} ${k}</b><small>${v.nota}</small>`,s.gob===k)).join('')+`</div>${s.heredero?`<p>👶 Heredero: <b>${s.heredero}</b></p>`:''}<h3>Impuestos</h3><div class="rejilla">`
       +Object.entries(IMPUESTOS).map(([k,v])=>bt('imp:'+k,`<b>${v.i} ${k}</b><small>oro x${v.oro} · ánimo ${v.animo>0?'+':''}${v.animo}</small>`,s.imp===k)).join('')+`</div><h3>Religión (60 🪙, pide iglesia)</h3><div class="rejilla">`
@@ -363,6 +364,7 @@ export function crearReino(A) {
   }
   function mini(mc,kx,kz) { S().pueblos.forEach(p=>{ if (!A.visto(p.i)) return; const [x,z]=A.pos(p.i); mc.strokeStyle=p.dueno<0?'#fff':'#'+A.EQUIPOS[p.dueno].hex.toString(16).padStart(6,'0'); mc.lineWidth=2; mc.beginPath(); mc.arc(x*kx,z*kz,5,0,7); mc.stroke(); }); }
 
-  return {bono, hostil, estadoInicial, nuevaPartida, cargarPartida, crear, tick, boton, panelEdificio, panelPuebloLibre, menuArriba, tarjeta, pintar, capa, mini, tocado, animarPueblos,
+  function regalarAvance() { const n=Object.values(NODOS).find(n=>!tiene(n.id) && (!n.previo||tiene(n.previo))); if (!n) return ''; S().tech.push(n.id); return n.n; }
+  return {regalarAvance, bono, hostil, estadoInicial, nuevaPartida, cargarPartida, crear, tick, boton, panelEdificio, panelPuebloLibre, menuArriba, tarjeta, pintar, capa, mini, tocado, animarPueblos,
     subirNivel, maxObreros, cronica, guerra, get sala(){return sala;}, cerrar(){ sala=''; pintar(); }, GOBIERNOS, tiene};
 }
