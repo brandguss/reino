@@ -2,7 +2,9 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Reino 3D</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -55,7 +57,7 @@
   #menu .rejilla button{margin:0}
   #menu .rejilla button small,#sucesion button small{display:block}
   #menu .rejilla button b{display:block}
-  @media (max-width:760px){
+  @media (max-width:760px) and (pointer:fine){
   #guia{bottom:auto;top:96px;width:min(360px,94vw)}
     .ramas{grid-template-columns:repeat(2,1fr)}
     #tarjeta{width:auto;right:8px;top:112px;max-height:42%;overflow:auto}
@@ -65,6 +67,50 @@
     .c{padding:3px 7px;font-size:12px}
     #aviso{top:74px}
   }
+  #dock,#obra{display:none}
+  /* ---------- celular (siempre horizontal) ---------- */
+  body.movil{position:fixed;top:0;left:0;transform-origin:0 0;--izq:env(safe-area-inset-left,0px);--der:env(safe-area-inset-right,0px)}
+  body.movil:not(.girado){width:100%;height:100%}
+  body.girado{--izq:env(safe-area-inset-top,0px);--der:env(safe-area-inset-bottom,0px)}
+  body.movil #vista,body.movil #capa{position:absolute;inset:0;width:100%;height:100%}
+  body.movil #recursos{top:4px;left:calc(var(--izq) + 4px);right:calc(var(--der) + 4px);flex-wrap:nowrap;gap:3px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
+  body.movil .c{padding:3px 7px;font-size:12px;border-radius:8px;flex:none}
+  body.movil #dock{display:flex;position:fixed;right:calc(var(--der) + 6px);bottom:6px;gap:6px}
+  body.movil #dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;width:64px;height:60px;margin:0;padding:2px;border-radius:14px;border:2px solid #c9a24b;box-shadow:0 3px 8px #0008}
+  body.movil #dock i{font-size:25px;line-height:1.1}
+  body.movil #dock small{font-size:10.5px;font-weight:700}
+  body.movil #dock button.on small{color:#1c1408}
+  body.movil #mini{left:calc(var(--izq) + 6px);bottom:6px;width:112px;height:92px}
+  body.movil #controles{left:calc(var(--izq) + 124px);bottom:6px;gap:6px}
+  body.movil #controles button{width:48px;height:44px;min-width:0;padding:0;font-size:17px;font-weight:700;border-radius:12px}
+  body.movil #lado{display:none;top:36px;bottom:72px;right:calc(var(--der) + 6px);left:auto;width:min(360px,48%);height:auto;grid-template-columns:1fr 1fr;gap:6px;align-content:start;padding:8px;overscroll-behavior:contain}
+  body.movil.cajon #lado{display:grid}
+  body.movil #lado>*{grid-column:1/-1;margin:0}
+  body.movil #lado>button{grid-column:auto;min-height:52px;grid-template-columns:28px 1fr;align-content:center;padding:5px 6px;line-height:1.2}
+  body.movil #lado>button b{font-size:13px}
+  body.movil #lado>button small{font-size:10px}
+  body.movil #lado>button.persona{grid-column:1/-1}
+  body.movil #lado>button.cierra{grid-column:1/-1;display:block;text-align:center;min-height:40px;position:sticky;top:-8px;z-index:2;font-weight:700}
+  body.movil .fila button{min-height:46px}
+  body.movil .reparto button{width:48px;height:40px}
+  body.movil #obra{position:fixed;left:50%;transform:translateX(-50%);bottom:6px;align-items:center;gap:8px;background:#1d160ef5;border:2px solid #c9a24b;border-radius:14px;padding:6px 8px;z-index:3;max-width:64%}
+  body.movil #obra span{min-width:0;line-height:1.25}body.movil #obra small{display:block;font-size:11px;color:#e2cf9f}
+  body.movil #obra button{display:block;width:auto;flex:none;margin:0;min-height:46px;padding:6px 14px;text-align:center;font-weight:700;border-radius:11px}
+  body.movil #obra button.si{background:linear-gradient(#59a94a,#2f6b27)}
+  body.movil.obrando #mini{display:none}
+  body.movil.obrando #controles{left:calc(var(--izq) + 6px)}
+  body.movil.obrando #dock{display:none}
+  body.movil #tarjeta{top:36px;left:calc(var(--izq) + 6px);width:250px;max-height:calc(100% - 140px);overflow:auto;padding:8px;font-size:12px}
+  body.movil.cajon #tarjeta{width:220px}
+  body.movil #guia{top:36px;bottom:auto;left:calc(var(--izq) + 6px);transform:none;width:250px}
+  body.movil.cajon #guia{width:220px}
+  body.movil #aviso{top:38px;max-width:52%;font-size:12px;padding:6px 10px;z-index:7}
+  body.movil #sala{padding:4px}
+  body.movil #sala .caja{width:100%;padding:10px}
+  body.movil #sala button{min-height:44px}
+  body.movil #menu{padding:6px}
+  body.movil #menu .caja{width:min(640px,100%);padding:12px}
+  body.movil #menu h1{font-size:22px}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -80,8 +126,10 @@
 <div id="lado"></div>
 <canvas id="mini" width="220" height="190"></canvas>
 <div id="controles"></div>
+<div id="dock"></div>
+<div id="obra"></div>
 <div id="sala"></div>
 <div id="menu"><div class="caja"><h1>🏰 Reino 3D</h1><div id="menucuerpo">Cargando el mundo…</div></div></div>
-<script type="module" src="./juego.js?v=9"></script>
+<script type="module" src="./juego.js?v=10"></script>
 </body>
 </html>

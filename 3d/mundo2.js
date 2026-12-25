@@ -152,7 +152,7 @@ export function crearMundo2(A) {
   }
   function pintarGuia() {
     const s=S(), el=document.getElementById('guia'); if (!el) return;
-    const tapada=innerWidth<760 && document.getElementById('tarjeta')?.offsetHeight>10;
+    const tapada=(innerWidth<760 || document.body.classList.contains('movil')) && document.getElementById('tarjeta')?.offsetHeight>10;
     const h = !s || s.guia===undefined || s.guia<0 || A.sala() || tapada ? '' : `<b>📘 Guía ${s.guia+1}/${PASOS.length}</b> ${PASOS[s.guia][0]} <button data-a="sinGuia">Cerrar</button>`;
     const civil = s?.civil ? `<div class="civil">⚔️ Guerra civil de ${s.civil.cabeza}: quedan ${rebeldes().length} rebeldes <button data-a="pacto">🕊️ Pactar (150 🌽 150 🪙)</button></div>` : '';
     const todo=(h?`<div>${h}</div>`:'')+civil; if (todo!==htmlGuia) el.innerHTML=htmlGuia=todo;

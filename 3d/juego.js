@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {material, crearGeometrias, modeloEdificio, persona, crearSuelo, crearFronteras, CULTURAS_ARQ} from './realista.js?v=3';
 import {crearSociedad} from './sociedad.js?v=2';
-import {crearMundo2, PERSONALIDADES} from './mundo2.js?v=3';
+import {crearMundo2, PERSONALIDADES} from './mundo2.js?v=4';
 import {crearReino, EDIFICIOS_EXTRA, UNIDADES_EXTRA, INFLUYENTES} from './reino.js?v=4';
 
 // ============================ DATOS ============================
@@ -199,9 +199,25 @@ const hemi = new THREE.HemisphereLight(0xdfefff, 0x54684a, 1.5); escena.add(hemi
 const sol = new THREE.DirectionalLight(0xfff0d0, 2.2); sol.castShadow = true; sol.shadow.mapSize.set(2048,2048);
 Object.assign(sol.shadow.camera, {left:-38, right:38, top:38, bottom:-38, near:1, far:120}); sol.shadow.bias=-0.0006;
 escena.add(sol, sol.target);
-function medir() { render.setSize(innerWidth, innerHeight, false); lienzo.style.width='100%'; lienzo.style.height='100%'; capa.width=innerWidth; capa.height=innerHeight; camara.aspect=innerWidth/innerHeight;
-  if (innerWidth<760) camara.setViewOffset(innerWidth,innerHeight,0,innerHeight*0.18,innerWidth,innerHeight); else camara.clearViewOffset();
+// ---------- celular: siempre en horizontal ----------
+const MOVIL = matchMedia('(pointer:coarse)').matches || /[?&]movil/.test(location.search);
+let girado=false;
+const W = () => girado ? innerHeight : innerWidth, H = () => girado ? innerWidth : innerHeight;
+if (MOVIL) document.body.classList.add('movil');
+function medir() {
+  // si el teléfono está vertical, todo el juego se gira 90° y el alto pasa a ser el ancho
+  girado = MOVIL && innerHeight>innerWidth; const b=document.body;
+  b.classList.toggle('girado', girado);
+  b.style.width = girado ? innerHeight+'px' : ''; b.style.height = girado ? innerWidth+'px' : '';
+  b.style.transform = girado ? `translateX(${innerWidth}px) rotate(90deg)` : '';
+  render.setSize(W(), H(), false); lienzo.style.width='100%'; lienzo.style.height='100%'; capa.width=W(); capa.height=H(); camara.aspect=W()/H();
+  if (!MOVIL && W()<760) camara.setViewOffset(W(),H(),0,H()*0.18,W(),H()); else camara.clearViewOffset();
   camara.updateProjectionMatrix(); }
+// en Android se puede pedir pantalla completa y bloquear en horizontal
+async function pantallaCompleta() {
+  try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); else { await document.exitFullscreen(); return; } await screen.orientation.lock('landscape'); } catch(err) {}
+  setTimeout(medir, 400);
+}
 addEventListener('resize', medir); medir();
 function ponerCamara() {
   const d=vistaCam.dist, x=vistaCam.x, z=vistaCam.z;
@@ -1273,7 +1289,7 @@ function nueva(dif) {
   fundarCorte();
   R.nuevaPartida();
   M.nuevaPartida(); N.nuevaPartida(); firmaTerritorio='';
-  [vistaCam.x, vistaCam.z]=pos(BASES[0]); vistaCam.dist=innerWidth<760?38:24; vistaCam.giro=0;
+  [vistaCam.x, vistaCam.z]=pos(BASES[0]); vistaCam.dist=MOVIL?22:W()<760?38:24; vistaCam.giro=0;
   nieblaSucia=true; actualizarNiebla(); seleccion=[]; arrancar();
   avisa('Construye con el panel de la derecha. Aserradero junto al bosque, mina junto a las rocas.');
 }
@@ -1324,7 +1340,7 @@ function avisa(m) { const el=$('aviso'); el.textContent=m; el.style.display='blo
 const boton = (a,i,n,sub,no='',activo=false) => `<button data-a="${a}" class="${no?'no':''}${activo?' on':''}" data-porque="${no}"><i>${i}</i><b>${n}</b><small>${sub}</small></button>`;
 function panel() {
   const E=eq(0), s=seleccion[0];
-  let h=R.menuArriba();
+  let h=MOVIL && (cajon!=='reino' || s) ? '' : R.menuArriba();
   if (s && s.pueblo!==undefined) return h+R.panelPuebloLibre(s.pueblo);
   if (s && s.cuerpo) {
     const d=EDIFICIOS[s.tipo];
@@ -1356,32 +1372,69 @@ function panel() {
   else if (verPueblo) h+=panelPueblo();
   else {
     const soldados=unidades.filter(u=>u.equipo===0&&esSoldado(u)&&u.vida>0).length;
+    if (!MOVIL || cajon==='reino') {
     h+=boton('gente','👥','Mi gente','ver quién hace qué y repartir');
     h+=boton('ejercito','🎖️',`Mi ejército (${soldados})`,'elegir todos los soldados', soldados?'':'Aún no tienes soldados')+boton('casa0','🏰','Ayuntamiento','aldeanos, eras y mejoras');
     h+=boton('pueblo','🏛️','Mi pueblo',`ánimo ${Math.round(S.pueblo.apoyo)}% · ${cultura(0).n}`)+boton('dormir','💤','Dormir de noche: '+(S.dormir?'SÍ':'NO'),'toca para cambiar','',S.dormir)+boton('campana','🔔',S.pueblo.campana?'Quitar campana':'Tocar campana','todos al Ayuntamiento','',S.pueblo.campana);
+    if (MOVIL) h+=boton('calidad','✨','Gráficos: '+(alta?'altos':'ligeros'),'toca para cambiar')+boton('sonido',sonido?'🔊':'🔇','Sonido: '+(sonido?'SÍ':'NO'),'toca para cambiar')+boton('girar','🔄','Girar cámara','')+boton('completa','⛶','Pantalla completa','si tu teléfono lo permite')+boton('menu','☰','Menú','guardar o partida nueva');
+    }
+    if (!MOVIL || cajon==='construir') {
     h+='<h3>Construir</h3>';
     for (const [k,d] of Object.entries(EDIFICIOS)) { if (k==='castillo') continue;
       const no = porQueNo(0,k) || (falta(d.coste) ? 'Te falta '+falta(d.coste) : '');
-      h+=boton('construir:'+k, d.i, d.n, porQueNo(0,k) || costeTexto(d.coste)+' · '+d.ayuda, no, colocando===k); }
+      h+=boton('construir:'+k, d.i, d.n, porQueNo(0,k) || costeTexto(d.coste)+(MOVIL?'':' · '+d.ayuda), no, colocando===k); }
+    }
   }
   return h;
 }
+// ---------- HUD del celular: barra de acciones, cajón lateral y barra de obra ----------
+let htmlDock='', htmlBarra='';
+const esTropa = () => seleccion.length && !seleccion[0].cuerpo && seleccion[0].pueblo===undefined;
+const cajonAbierto = () => !!(cajon || (seleccion.length && (!esTropa() || ordenes)) || verPueblo);
+function hudMovil() {
+  if (!MOVIL) return;
+  const btn=(a,i,n,on)=>`<button data-a="${a}" class="${on?'on':''}"><i>${i}</i><small>${n}</small></button>`;
+  const sold=unidades.filter(u=>u.equipo===0&&esSoldado(u)&&u.vida>0).length;
+  const abierto=cajonAbierto(), dock = colocando ? '' : btn('cajon:construir','🔨','Construir',cajon==='construir')+btn('gente','👥','Gente',cajon==='gente')+btn('ejercito','⚔️','Tropas '+sold)+btn('casa0','🏰','Centro')+btn('cajon:reino','👑','Reino',cajon==='reino');
+  if (dock!==htmlDock) $('dock').innerHTML=htmlDock=dock;
+  let barra='';
+  if (colocando) { const d=EDIFICIOS[colocando], p=centroVista(), i=lugarDe(...p), no=i<0?'Fuera del mapa':porQueNo(0,colocando,i,...p);
+    barra=`<span>${d.i} <b>${d.n}</b><small>${no||(puntoObra?'Cabe aquí':'Toca el terreno para moverla')}</small></span><button data-a="obraSi" class="si${no?' no':''}" data-porque="${no}">✔ Construir</button><button data-a="obraNo">✖</button>`; }
+  else if (esTropa() && !ordenes) barra=`<span><b>${seleccion.length===1?(seleccion[0].nombre||UNIDADES[seleccion[0].tipo].n):seleccion.length+' unidades'}</b><small>Toca el destino para mover o atacar</small></span><button data-a="ordenes">Órdenes</button><button data-a="cerrarCajon">✖</button>`;
+  if (barra!==htmlBarra) { $('obra').innerHTML=htmlBarra=barra; $('obra').style.display=barra?'flex':'none'; }
+  document.body.classList.toggle('cajon', abierto); document.body.classList.toggle('obrando', !!barra);
+}
+function botonMovil(a,v) {
+  if (a==='cajon') { const q=cajon===v?null:v; seleccionar([]); verPueblo=verGente=false; cajon=q; }
+  else if (a==='cerrarCajon') { seleccionar([]); verPueblo=verGente=false; }
+  else if (a==='ordenes') ordenes=true;
+  else if (a==='obraSi') construirAqui(centroVista());
+  else if (a==='obraNo') { colocando=null; puntoObra=null; }
+  else if (a==='completa') pantallaCompleta();
+  else return false;
+  $('lado').scrollTop=0; return true;
+}
+
 function refrescar() {
   if (!S) return;
+  hudMovil();
   const E=eq(0), ociosos=unidades.filter(u=>u.equipo===0&&u.tipo==='aldeano'&&!u.oficio&&u.vida>0).length;
   const r = Object.entries(ICO).map(([k,i])=>`<div class="c">${i} ${Math.floor(E.res[k])}</div>`).join('') + `<div class="c">👥 ${poblacion(0)}/${tope(0)}</div><div class="c">😴 ${ociosos}</div><div class="c">🍞 ${Math.floor(S.soc.pan)}</div><div class="c">🗡️ ${Math.floor(S.soc.armas)}</div><div class="c">✨ ${ERAS[E.era]}</div><div class="c">${M.estacion().i} ${M.estacion().n}</div><div class="c">${S.pueblo.apoyo>70?'😄':S.pueblo.apoyo<35?'😠':'🙂'} ${Math.round(S.pueblo.apoyo)}%</div><div class="c">${esNoche()?'🌙 Noche':'☀️ Día '+(1+Math.floor(S.tiempo/DIA+0.08))}</div><div class="c">⏱️ ${Math.floor(S.tiempo/60)}:${String(Math.floor(S.tiempo%60)).padStart(2,'0')}</div>`;
   if (r!==ultimoRec) $('recursos').innerHTML = ultimoRec = r;
-  const h=panel(); if (h!==ultimoHtml && !tocandoPanel) { const y=$('lado').scrollTop; $('lado').innerHTML=ultimoHtml=h; $('lado').scrollTop=y; }
-  const c=`<button data-a="pausa">${pausa?'▶️':'⏸️'}</button>`+[1,2,3].map(v=>`<button data-a="vel:${v}" class="${velocidad===v?'on':''}">x${v}</button>`).join('')+`<button data-a="girar">🔄</button><button data-a="mas">＋</button><button data-a="menos">－</button><button data-a="gente">👥</button><button data-a="calidad" class="${alta?'on':''}">✨</button><button data-a="sonido">${sonido?'🔊':'🔇'}</button><button data-a="menu">☰</button>`;
+  let h=panel(); if (MOVIL) h='<button data-a="cerrarCajon" class="cierra">✖ Cerrar</button>'+h;
+  if (h!==ultimoHtml && !tocandoPanel) { const y=$('lado').scrollTop; $('lado').innerHTML=ultimoHtml=h; $('lado').scrollTop=y; }
+  const c=MOVIL ? `<button data-a="pausa">${pausa?'▶️':'⏸️'}</button><button data-a="vel:${velocidad%3+1}">x${velocidad}</button>` : `<button data-a="pausa">${pausa?'▶️':'⏸️'}</button>`+[1,2,3].map(v=>`<button data-a="vel:${v}" class="${velocidad===v?'on':''}">x${v}</button>`).join('')+`<button data-a="girar">🔄</button><button data-a="mas">＋</button><button data-a="menos">－</button><button data-a="gente">👥</button><button data-a="calidad" class="${alta?'on':''}">✨</button><button data-a="sonido">${sonido?'🔊':'🔇'}</button><button data-a="menu">☰</button>`;
   if ($('controles').dataset.h!==c) { $('controles').innerHTML=c; $('controles').dataset.h=c; }
 }
 let tocandoPanel=false;
 $('lado').addEventListener('pointerdown', ()=>tocandoPanel=true);
 addEventListener('pointerup', ()=>setTimeout(()=>tocandoPanel=false, 80)); addEventListener('pointercancel', ()=>tocandoPanel=false);
 addEventListener('click', ev => {
+  setTimeout(()=>{ refrescar(); }, 0);
   const b=ev.target.closest('[data-a]'); if (!b) return;
   if (b.classList.contains('no')) { avisa(b.dataset.porque); return; }
   const [a,v,v2]=b.dataset.a.split(':');
+  if (S && botonMovil(a,v)) { refrescar(); tarjeta(); return; }
   if (S && (R.boton(a,v,v2) || M.boton(a) || N.boton(a,v,v2))) { refrescar(); M.pintarGuia(); N.pintarCarta(); if (R.sala) R.pintar(true); return; }
   if (a==='estilo') { estiloElegido=v; menu(); return; }
   if (a==='exportar') { exportar(); return; }
@@ -1397,16 +1450,16 @@ addEventListener('click', ev => {
   else if (a==='menos') vistaCam.dist=lim(vistaCam.dist*1.25,9,70);
   else if (a==='sonido') sonido=!sonido;
   else if (a==='calidad') { calidad(!alta); avisa(alta?'Gráficos altos':'Gráficos ligeros (más fluido)'); }
-  else if (a==='construir') { colocando = colocando===v?null:v; if (colocando) avisa(`Elige dónde va: ${EDIFICIOS[v].n} (el círculo se pone verde donde cabe)`); }
+  else if (a==='construir') { colocando = colocando===v?null:v; puntoObra=null; if (MOVIL) cajon=null; else if (colocando) avisa(`Elige dónde va: ${EDIFICIOS[v].n} (el círculo se pone verde donde cabe)`); }
   else if (a==='entrenar') { const m=encargar(seleccion[0], v); if (m) avisa(m); else sfx.martillo(); }
   else if (a==='soltar') { seleccionar([]); verPueblo=false; verGente=false; }
-  else if (a==='gente') { seleccionar([]); verPueblo=false; verGente=true; $('lado').scrollTop=0; }
+  else if (a==='gente') { seleccionar([]); verPueblo=false; verGente=true; cajon=MOVIL?'gente':null; $('lado').scrollTop=0; }
   else if (a==='tmas') mas(v); else if (a==='tmenos') menos(v);
   else if (a==='smas') { const u=vecinosDelPueblo().sort((x,y)=>(tareaDe(x)!=='libre')-(tareaDe(y)!=='libre'))[0]; if (!u) avisa('No hay aldeanos disponibles'); else if (vecinosDelPueblo().length<=1) avisa('Deja al menos un aldeano'); else if (pagar(0,UNIDADES.milicia.coste)) convertir(u,'milicia'); else avisa('Te falta comida'); }
   else if (a==='smenos') { const u=unidades.find(u=>u.equipo===0&&u.tipo==='milicia'&&u.vida>0) || unidades.find(u=>u.equipo===0&&u.vida>0&&esSoldado(u)&&u.tipo!=='catapulta'); if (u) convertir(u,'aldeano'); }
   else if (a==='auto') { vecinosDelPueblo().forEach(u=>Object.assign(u,{pref:'auto',suelto:null,oficio:null,fase:'',camino:null})); edificios.filter(e=>e.equipo===0).forEach(e=>e.cupo=R.maxObreros(e)); empleo(0); }
   else if (a==='dormir') { S.dormir=!S.dormir; avisa(S.dormir?'De noche se irán a dormir':'Trabajarán también de noche'); }
-  else if (a==='ver') { const u=unidades.find(u=>u.id===+v); if (u) { vistaCam.x=u.x; vistaCam.z=u.z; vistaCam.dist=12; siguiendo=u; miniSucio=true; } }
+  else if (a==='ver') { const u=unidades.find(u=>u.id===+v); if (u) { vistaCam.x=u.x; vistaCam.z=u.z; vistaCam.dist=12; siguiendo=u; miniSucio=true; if (MOVIL) { cajon=null; verGente=false; } } }
   else if (a==='pueblo') { seleccionar([]); verPueblo=true; }
   else if (a==='campana') { S.pueblo.campana=!S.pueblo.campana; if (S.pueblo.campana) sfx.alarma(); }
   else if (a==='consejo') convocar(true);
@@ -1425,7 +1478,7 @@ addEventListener('click', ev => {
   refrescar();
 });
 let siguiendo=null;
-function seleccionar(l) { if (l.length) { verPueblo=false; verGente=false; } seleccion.forEach(s=>s.marca && (s.marca.visible=false)); seleccion=l; l.forEach(s=>s.marca && (s.marca.visible=true)); colocando=null; }
+function seleccionar(l) { if (l.length) { verPueblo=false; verGente=false; } seleccion.forEach(s=>s.marca && (s.marca.visible=false)); seleccion=l; l.forEach(s=>s.marca && (s.marca.visible=true)); colocando=null; puntoObra=null; cajon=null; ordenes=false; }
 
 // ============================ MARCAS DE CONSTRUCCIÓN ============================
 const geoDisco = new THREE.CircleGeometry(1,40).rotateX(-Math.PI/2), geoAro = new THREE.RingGeometry(0.93,1,48).rotateX(-Math.PI/2);
@@ -1438,7 +1491,7 @@ function marcar() {
   let n=0; fantasma.visible=!!colocando;
   if (colocando) {
     for (const e of edificios) if (n<300 && visto[e.i]) { const r=radioDe(e.tipo); marcas.setMatrixAt(n++, M4.compose(V.set(e.x, altura(e.x,e.z)+0.07, e.z), Q.identity(), E.set(r,1,r))); }
-    const p=puntero && enSuelo(...puntero) || [vistaCam.x,vistaCam.z], r=radioDe(colocando), i=lugarDe(...p);
+    const p=puntero && enSuelo(...puntero) || centroVista(), r=radioDe(colocando), i=lugarDe(...p);
     fantasma.position.set(p[0], altura(...p)+0.09, p[1]); fantasma.scale.set(r,1,r); fantasma.material.color.set(i>=0&&!porQueNo(0,colocando,i,...p)?0x6dff7a:0xff5a40); }
   marcas.count=n; marcas.instanceMatrix.needsUpdate=true;
   const e=seleccion[0]; marcaSel.visible=!!(e&&e.cuerpo); if (marcaSel.visible) { const r=radioDe(e.tipo)*1.08; marcaSel.position.set(e.x, altura(e.x,e.z)+0.08, e.z); marcaSel.scale.set(r,1,r); }
@@ -1446,8 +1499,8 @@ function marcar() {
 
 // ============================ CONTROLES ============================
 const rayo = new THREE.Raycaster(), suelo = new THREE.Plane(new THREE.Vector3(0,1,0),0), punto = new THREE.Vector3(), ndc = new THREE.Vector2();
-function enSuelo(px,py,alto=0) { ndc.set(px/innerWidth*2-1, -(py/innerHeight)*2+1); rayo.setFromCamera(ndc,camara); suelo.constant=-alto; return rayo.ray.intersectPlane(suelo,punto) ? [punto.x,punto.z] : null; }
-const enPantalla = (x,y,z) => { V.set(x,y,z).project(camara); return [(V.x+1)/2*innerWidth, (1-V.y)/2*innerHeight, V.z<1]; };
+function enSuelo(px,py,alto=0) { ndc.set(px/W()*2-1, -(py/H())*2+1); rayo.setFromCamera(ndc,camara); suelo.constant=-alto; return rayo.ray.intersectPlane(suelo,punto) ? [punto.x,punto.z] : null; }
+const enPantalla = (x,y,z) => { V.set(x,y,z).project(camara); return [(V.x+1)/2*W(), (1-V.y)/2*H(), V.z<1]; };
 function tocado(px,py) {
   let mejor=null, d=26;
   for (const u of unidades) { if (u.vida<=0 || !u.grupo.visible || u.recluta) continue; const [a,b,ok]=enPantalla(u.x,0.45,u.z); const k=Math.hypot(a-px,b-py); if (ok&&k<d) { d=k; mejor=u; } }
@@ -1471,8 +1524,11 @@ function ordenar(px,py) {
   });
   for (let k=0;k<12;k++) chispa(p[0],0.2,p[1], obj&&obj.equipo!==0?0xff5030:0xffffff, 1.2, 0.6);
 }
-function construirEn(px,py) {
-  const p=enSuelo(px,py); if (!p) return;
+let puntoObra=null, cajon=null, ordenes=false;
+const centroVista = () => puntoObra || [vistaCam.x,vistaCam.z];
+function construirEn(px,py) { const p=enSuelo(px,py); if (!p) return; if (MOVIL) { puntoObra=p; return; } construirAqui(p); }
+function construirAqui(p) {
+  if (!colocando) return;
   let [x,z]=p;
   if (colocando==='muralla') { // los tramos se enganchan con el anterior
     const m=edificios.filter(e=>e.equipo===0&&e.tipo==='muralla').map(e=>[Math.hypot(e.x-x,e.z-z),e]).sort((a,b)=>a[0]-b[0])[0];
@@ -1481,18 +1537,18 @@ function construirEn(px,py) {
   if (no) { avisa(no); return; }
   if (!pagar(0,EDIFICIOS[colocando].coste)) { avisa('No te alcanza'); colocando=null; return; }
   crearEdificio(colocando, 0, i, false, {x,z}); sfx.martillo(); empleo(0);
-  if (colocando!=='muralla') colocando=null;
+  if (colocando!=='muralla') colocando=null; puntoObra=null;
 }
 const dedos=new Map(); let arrastre=null, marco=null, pellizco=0;
-lienzo.addEventListener('pointerdown', ev => { despertarAudio(); lienzo.setPointerCapture(ev.pointerId); dedos.set(ev.pointerId,[ev.clientX,ev.clientY]); pellizco=0;
-  if (dedos.size===1) arrastre={x:ev.clientX,y:ev.clientY,movido:0,boton:ev.button,tactil:ev.pointerType==='touch'}; });
+lienzo.addEventListener('pointerdown', ev => { despertarAudio(); lienzo.setPointerCapture(ev.pointerId); dedos.set(ev.pointerId,[ev.offsetX,ev.offsetY]); pellizco=0;
+  if (dedos.size===1) arrastre={x:ev.offsetX,y:ev.offsetY,movido:0,boton:ev.button,tactil:ev.pointerType==='touch'}; });
 lienzo.addEventListener('pointermove', ev => {
-  puntero = ev.pointerType==='touch' ? null : [ev.clientX,ev.clientY];
-  const a=dedos.get(ev.pointerId); if (!a||!arrastre) return; dedos.set(ev.pointerId,[ev.clientX,ev.clientY]);
+  puntero = ev.pointerType==='touch' ? null : [ev.offsetX,ev.offsetY];
+  const a=dedos.get(ev.pointerId); if (!a||!arrastre) return; dedos.set(ev.pointerId,[ev.offsetX,ev.offsetY]);
   if (dedos.size===2) { const [p,q]=[...dedos.values()], d=Math.hypot(p[0]-q[0],p[1]-q[1]); if (pellizco) vistaCam.dist=lim(vistaCam.dist*pellizco/d,9,70); pellizco=d; arrastre.movido=99; return; }
-  const dx=ev.clientX-a[0], dy=ev.clientY-a[1]; arrastre.movido+=Math.abs(dx)+Math.abs(dy);
-  if (!arrastre.tactil && arrastre.boton===0) { if (arrastre.movido>8) marco={x0:arrastre.x,y0:arrastre.y,x1:ev.clientX,y1:ev.clientY}; }
-  else if (arrastre.movido>8) { const k=vistaCam.dist/innerHeight*1.15, s=Math.sin(vistaCam.giro), c=Math.cos(vistaCam.giro); mover(-(dx*c+dy*s*1.35)*k, -(-dx*s+dy*c*1.35)*k); }
+  const dx=ev.offsetX-a[0], dy=ev.offsetY-a[1]; arrastre.movido+=Math.abs(dx)+Math.abs(dy);
+  if (!arrastre.tactil && arrastre.boton===0) { if (arrastre.movido>(arrastre.tactil?14:8)) marco={x0:arrastre.x,y0:arrastre.y,x1:ev.offsetX,y1:ev.offsetY}; }
+  else if (arrastre.movido>(arrastre.tactil?14:8)) { const k=vistaCam.dist/H()*1.15, s=Math.sin(vistaCam.giro), c=Math.cos(vistaCam.giro); mover(-(dx*c+dy*s*1.35)*k, -(-dx*s+dy*c*1.35)*k); }
 });
 function soltarDedo(ev) {
   dedos.delete(ev.pointerId); const a=arrastre; if (!a || dedos.size) return; arrastre=null;
@@ -1500,12 +1556,12 @@ function soltarDedo(ev) {
   if (marco) { const [x0,x1]=[marco.x0,marco.x1].sort((p,q)=>p-q), [y0,y1]=[marco.y0,marco.y1].sort((p,q)=>p-q); marco=null;
     let l=unidades.filter(u=>{ if (u.equipo!==0||u.vida<=0||u.dentro||u.recluta||u.tipo==='noble') return false; const [p,q]=enPantalla(u.x,0.4,u.z); return p>=x0&&p<=x1&&q>=y0&&q<=y1; });
     if (l.some(esSoldado)) l=l.filter(esSoldado); seleccionar(l); refrescar(); return; }
-  if (a.movido>8) return;
-  if (ev.button===2) { if (colocando) colocando=null; else ordenar(ev.clientX,ev.clientY); }
-  else if (colocando) construirEn(ev.clientX,ev.clientY);
+  if (a.movido>(a.tactil?14:8)) return;
+  if (ev.button===2) { if (colocando) colocando=null; else ordenar(ev.offsetX,ev.offsetY); }
+  else if (colocando) construirEn(ev.offsetX,ev.offsetY);
   else {
-    const o=tocado(ev.clientX,ev.clientY);
-    if (a.tactil && seleccion.length && seleccion[0].pueblo===undefined && !(o && o.equipo===0 && !(o.cuerpo && seleccion[0].tipo==='aldeano'))) ordenar(ev.clientX,ev.clientY);
+    const o=tocado(ev.offsetX,ev.offsetY);
+    if (a.tactil && seleccion.length && seleccion[0].pueblo===undefined && !(o && o.equipo===0 && !(o.cuerpo && seleccion[0].tipo==='aldeano'))) ordenar(ev.offsetX,ev.offsetY);
     else seleccionar(o?[o]:[]);
   }
   refrescar();
@@ -1541,7 +1597,7 @@ function dibujarMini() {
   R.mini(mc,kx,kz);
   mc.strokeStyle='#fff'; mc.lineWidth=1.5; const w=vistaCam.dist*1.3*kx, h=vistaCam.dist*0.8*kz; mc.strokeRect(vistaCam.x*kx-w/2, vistaCam.z*kz-h/2, w, h);
 }
-mini.addEventListener('pointerdown', ev => { const r=mini.getBoundingClientRect(); vistaCam.x=(ev.clientX-r.left)/r.width*(COLS*2+1); vistaCam.z=(ev.clientY-r.top)/r.height*FILAS*1.732; miniSucio=true; });
+mini.addEventListener('pointerdown', ev => { vistaCam.x=ev.offsetX/mini.clientWidth*(COLS*2+1); vistaCam.z=ev.offsetY/mini.clientHeight*FILAS*1.732; miniSucio=true; });
 
 // ============================ CAPA 2D: vida, textos, selección ============================
 function dibujarCapa(dt) {
@@ -1557,7 +1613,7 @@ function dibujarCapa(dt) {
   for (const u of unidades) { if (u.vida<=0 || !u.grupo.visible || (!u.dice && u.tipo!=='noble' && !u.heroe)) continue; const [a,b,ok]=enPantalla(u.x, u.rol==='lider'?1.3:1.1, u.z); if (!ok) continue;
     if (u.dice) { const w=c2.measureText(u.dice.texto).width+14; c2.fillStyle='#fffbe8ee'; c2.beginPath(); c2.roundRect(a-w/2,b-30,w,19,8); c2.fill(); c2.fillStyle='#2a2016'; c2.fillText(u.dice.texto,a,b-17); }
     if (u.heroe) { c2.strokeText('★ '+u.heroe,a,b-4); c2.fillStyle='#ffd86b'; c2.fillText('★ '+u.heroe,a,b-4); }
-    if (u.tipo==='noble' && vistaCam.dist<34) { const t=`${ROLES[u.rol].i} ${u.nombre}`; c2.strokeText(t,a,b); c2.fillStyle=u.rol==='lider'?'#ffd86b':'#fff'; c2.fillText(t,a,b); } }
+    if (u.tipo==='noble' && vistaCam.dist<34 && (!MOVIL || u.rol==='lider' || vistaCam.dist<16)) { const t=`${ROLES[u.rol].i} ${u.nombre}`; c2.strokeText(t,a,b); c2.fillStyle=u.rol==='lider'?'#ffd86b':'#fff'; c2.fillText(t,a,b); } }
   for (const e of edificios) { const n=e.equipo===0 ? unidades.filter(u=>u.dentro===e.id).length : 0; if (!n) continue; const [x,z]=sitio(e), [a,b,ok]=enPantalla(x,e.tipo==='castillo'?4.4:2,z); if (ok) { const t=(S.pueblo.alarma[0]?'🛡️ ':'💤 ')+n; c2.strokeText(t,a,b); c2.fillStyle='#cfe4ff'; c2.fillText(t,a,b); } }
   R.capa(c2, enPantalla);
   c2.font='700 14px system-ui'; c2.textAlign='center';
@@ -1638,4 +1694,4 @@ function cuadro(ms) {
 addEventListener('pagehide', guardar);
 cargar().then(()=>{ menu(); requestAnimationFrame(cuadro); window.__listo=true; }).catch(err=>{ $('menucuerpo').innerHTML='No se pudo cargar el mundo: '+err.message; console.error(err); });
 // Acceso para pruebas
-window.juego = {vestir, sitio, radioDe, lugarDe, N, get estiloElegido(){return estiloElegido;}, set estiloElegido(v){estiloElegido=v;}, altura, get geo(){return geo;}, puestoDe, M, get territorio(){return territorio;}, calidad, transitable, buscarCamino, actividad, mas, menos, tareaDe, R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};
+window.juego = {medir, get colocando(){return colocando;}, vestir, sitio, radioDe, lugarDe, N, get estiloElegido(){return estiloElegido;}, set estiloElegido(v){estiloElegido=v;}, altura, get geo(){return geo;}, puestoDe, M, get territorio(){return territorio;}, calidad, transitable, buscarCamino, actividad, mas, menos, tareaDe, R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};
