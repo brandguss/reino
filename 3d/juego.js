@@ -572,6 +572,38 @@ function trabajarSuelto(u, dt) {
     if (!m || Math.hypot(ex-u.x,ez-u.z)<1.5) { const n=Math.round(({comida:7,madera:6,piedra:4,oro:3,hierro:3}[u.suelto])*rinde(u.equipo,u.suelto)); eq(u.equipo).res[u.suelto]+=n; if (u.equipo===0) flota(ex,1.8,ez,`+${n} ${ICO[u.suelto]}`); u.fase=''; u.camino=null; } }
   return true;
 }
+// ---------- puestos de trabajo visibles en cada edificio ----------
+// [x, z, mira x, mira z, animación, altura, chispa]  (posiciones relativas al edificio)
+const PUESTOS = {
+  herreria:  [[0.05,0.68, 0.05,0.34,'1H_Melee_Attack_Chop',0,0xffb020], [0.46,0.56, 0.24,0.02,'Interact'], [-0.5,0.66, -0.85,0.7,'PickUp']],
+  cuartel:   [[0.34,0.98, 0.34,0.62,'1H_Melee_Attack_Slice_Diagonal',0,0xd8c48a], [-0.3,0.82, 0.1,1.2,'Cheer'], [0.75,0.55, 0.34,0.62,'1H_Melee_Attack_Chop']],
+  arqueria:  [[0.15,0.55, 0.9,0.8,'2H_Ranged_Shoot'], [-0.3,0.72, 0.45,1.0,'2H_Ranged_Shoot'], [-0.6,0.5, 0.45,1.0,'2H_Ranged_Shoot']],
+  establo:   [[-0.4,0.72, -0.75,0.55,'Interact'], [0.45,0.82, 0.85,0.65,'PickUp'], [0,0.9, 0,1.0,'1H_Melee_Attack_Chop',0,0xa9743c]],
+  mercado:   [[-0.42,-0.62, -0.42,0,'Interact'], [0.45,-0.56, 0.45,0,'Interact'], [0.35,0.78, -0.02,0.45,'Cheer']],
+  taberna:   [[-0.1,0.95, -0.1,0.66,'Interact'], [0.45,0.82, 0.6,0.5,'PickUp'], [-0.55,0.8, -0.1,0.66,'Cheer']],
+  iglesia:   [[0.12,0.92, 0.12,2,'Cheer'], [-0.36,0.9, -0.36,0.4,'Interact'], [0.62,0.6, 0.12,0.9,'Idle']],
+  juzgado:   [[0,0.98, 0,2,'Interact'], [0.62,0.9, 0,0.98,'Idle'], [-0.62,0.9, 0,0.98,'Idle']],
+  taller:    [[0.38,0.98, 0.38,0.3,'1H_Melee_Attack_Chop',0,0xa9743c], [0.86,0.3, 0.38,0.2,'1H_Melee_Attack_Chop'], [-0.1,0.6, 0.38,0.2,'PickUp']],
+  torre:     [[0.02,0.43, 0.02,2,'Idle',1.72], [-0.43,0, -2,0,'Idle',1.72], [0.43,0, 2,0,'Idle',1.72]],
+  puerto:    [[0.4,0.75, 0.9,0.7,'PickUp'], [-0.45,0.7, -0.45,2,'Interact'], [0,0.9, 0,2,'1H_Melee_Attack_Chop']],
+  // productores: aquí procesan lo que traen
+  granja:    [[-0.55,0.66, -0.8,0.2,'1H_Melee_Attack_Slice_Diagonal',0,0xe0bd55], [0.55,0.66, 0.8,0.2,'PickUp',0,0xe0bd55], [0,0.86, 0,0.4,'Interact',0,0xe0bd55]],
+  aserradero:[[-0.05,0.34, -0.05,0,'1H_Melee_Attack_Chop',0,0xc79a5c], [0.55,0.9, 0.1,0.66,'Interact',0,0xc79a5c], [-0.62,0.62, -0.05,0.1,'PickUp']],
+  mina:      [[0.34,0.68, 0,0.68,'PickUp'], [-0.34,0.6, 0,0.3,'1H_Melee_Attack_Chop',0,0xb9b9b9], [0.05,0.98, 0,0.68,'Interact']]
+};
+function puestoDe(u, e) {
+  const l=PUESTOS[e.tipo]; if (!l) return null;
+  const mios=unidades.filter(o=>o.oficio===e.id && o.vida>0), k=Math.max(0, mios.indexOf(u));
+  const [dx,dz,mx,mz,anim,alto=0,color]=l[k%l.length], [x,z]=pos(e.i), m=(EDIFICIOS[e.tipo].escala||1)*(1+0.09*((e.nivel||1)-1)), extra=((k/l.length)|0)*0.22;
+  return {x:x+dx*m+extra, z:z+dz*m+extra, mx:x+mx*m, mz:z+mz*m, anim, alto:alto*m, color};
+}
+function irPuesto(u, p) { ir(u,p.x,p.z); if (!u.camino) u.camino=[]; const f=u.camino[u.camino.length-1]; if (!f || Math.hypot(f[0]-p.x,f[1]-p.z)>0.05) u.camino.push([p.x,p.z]); }
+function laborar(u, p, dt, activo=true) {
+  u.giro=Math.atan2(p.mx-u.x, p.mz-u.z); u.alto=p.alto;
+  animar(u, activo?p.anim:'Idle', 0.85);
+  if (activo && p.color && Math.random()<dt*2.5) { chispa(u.x+Math.sin(u.giro)*0.25, p.alto+0.3, u.z+Math.cos(u.giro)*0.25, p.color, 1.2, 0.45); if (u.equipo===0 && p.color===0xffb020) sfx.martillo(u.x,u.z); }
+}
+
 const RECURSO_EN = {comida:null, madera:'bosque', piedra:'piedra', oro:'oro', hierro:'hierro'};
 function trabajar(u, dt) {
   const e=edificios.find(x=>x.id===u.oficio);
@@ -591,10 +623,11 @@ function trabajar(u, dt) {
   }
   if (!EDIFICIOS[e.tipo].obreros) { u.oficio=null; return false; }
   if (!e.produce) {                                             // puesto fijo: instructor, herrero, guardia, tabernero
-    if (u.fase!=='ir' && u.fase!=='puesto') { const l=vecinos(e.i).filter(j=>libre(j,u.equipo)).sort((a,b)=>pos(b)[1]-pos(a)[1]); const [a,b]=l.length?pos(l[u.id%Math.min(3,l.length)]):[ex,ez+1.2]; u.fase='ir'; ir(u, ex+(a-ex)*0.7, ez+(b-ez)*0.7); }
+    const p=puestoDe(u,e) || {x:ex, z:ez+1.1, mx:ex, mz:ez, anim:'Interact', alto:0};
+    if (u.fase!=='ir' && u.fase!=='puesto') { u.fase='ir'; irPuesto(u,p); }
     if (u.fase==='ir') { const m=andar(u,dt); animar(u, m?'Walking_A':'Idle'); if (!m) u.fase='puesto'; }
-    else { u.giro=Math.atan2(ex-u.x, ez-u.z); const activo = e.tipo==='herreria' || e.cola.length; animar(u, e.tipo==='herreria'?'1H_Melee_Attack_Chop':activo?'Interact':'Idle', 0.8);
-      if (e.tipo==='herreria' && Math.random()<dt*1.5) { chispa(u.x+Math.sin(u.giro)*0.3,0.3,u.z+Math.cos(u.giro)*0.3, 0xffb020, 1.6, 0.4); if (u.equipo===0) sfx.martillo(u.x,u.z); } }
+    else if (Math.hypot(p.x-u.x,p.z-u.z)>0.4) u.fase='';        // cambió el puesto (mejora o relevo)
+    else laborar(u,p,dt);
     return true;
   }
   if (!u.fase) {                                                // escoger dónde trabajar
@@ -608,12 +641,15 @@ function trabajar(u, dt) {
   else if (u.fase==='labor') {
     animar(u, e.produce==='comida'?'PickUp':'1H_Melee_Attack_Chop', 0.75); u.t+=dt;
     if (e.produce!=='comida' && Math.random()<dt*2.5) chispa(u.x+Math.sin(u.giro)*0.3, 0.35, u.z+Math.cos(u.giro)*0.3, e.produce==='madera'?0xa9743c:e.produce==='oro'?0xffd23f:0xb9b9b9, 1, 0.5);
-    if (u.t>4) { u.fase='volver'; u.camino=null; ir(u,ex,ez); }
+    if (u.t>2.5) { u.fase='volver'; u.camino=null; const p=puestoDe(u,e); if (p) irPuesto(u,p); else ir(u,ex,ez); }
   } else if (u.fase==='volver') {
     const m=andar(u,dt); animar(u, m?'Walking_A':'Idle');
-    if (!m || Math.hypot(ex-u.x,ez-u.z)<1.35) {
+    if (!m) { u.fase='procesar'; u.t=0; u.camino=null; }
+  } else if (u.fase==='procesar') {                             // trabaja en el propio edificio antes de entregar
+    const p=puestoDe(u,e); if (p) laborar(u,p,dt); u.t+=dt;
+    if (u.t>2.5) {
       const base = {comida:9, madera:8, piedra:6, oro:5, hierro:5}[e.produce];
-      const n = base * 1.3 * rinde(u.equipo, e.produce) * (1+0.2*(e.nivel-1)) * (e.turbo>0?2:1);
+      const n = base * 1.45 * rinde(u.equipo, e.produce) * (1+0.2*(e.nivel-1)) * (e.turbo>0?2:1);
       eq(u.equipo).res[e.produce]+=n; if (u.equipo===0) flota(ex,1.8,ez, `+${Math.round(n)} ${ICO[e.produce]}`);
       u.fase=''; u.camino=null;
     }
@@ -706,7 +742,7 @@ function pensarUnidad(u, dt) {
   animar(u, m?'Walking_A':'Idle');
 }
 function moverModelo(u, dt, t) {
-  const g=u.grupo; g.position.set(u.x,0,u.z);
+  const g=u.grupo; if (u.alto && (u.fase!=='puesto' || !u.oficio || u.camino?.length || u.obj || u.dentro)) u.alto=0; g.position.set(u.x,u.alto||0,u.z);
   let dif=u.giro-g.rotation.y; dif=Math.atan2(Math.sin(dif),Math.cos(dif)); g.rotation.y+=dif*Math.min(1,dt*10);
   const anda = u.camino?.length>0;
   if (u.nave) { u.nave.position.y=-0.2+Math.sin(t*2+u.id)*0.04; u.nave.rotation.z=Math.sin(t*1.6+u.id)*0.05; }
@@ -929,6 +965,8 @@ function actividad(u) {
   if (u.tipo==='barco') return u.camino?.length?'⛵ Navegando':'⚓ Anclado';
   if (esSoldado(u)) return u.orden?.tipo==='atacar'?'⚔️ Marchando':u.patrulla?'🚶 Patrullando':u.guardia?'🛡️ De guardia':u.camino?.length?'🚶 En camino':'⏳ En espera';
   const e=u.oficio&&edificios.find(x=>x.id===u.oficio), va=u.camino?.length?'🚶 ':'';
+  if (e && e.listo && u.fase==='procesar') return EDIFICIOS[e.tipo].i+' Trabaja en '+EDIFICIOS[e.tipo].n;
+  if (e && e.listo && u.fase==='puesto' && e.tipo==='torre') return '🗼 Vigila desde la torre';
   if (e) return !e.listo ? va+'🔨 Construye '+EDIFICIOS[e.tipo].n : va+EDIFICIOS[e.tipo].i+' '+(e.produce?{comida:'Siembra',madera:'Tala',piedra:'Pica piedra',oro:'Saca oro',hierro:'Saca hierro'}[e.produce]:'Atiende '+EDIFICIOS[e.tipo].n);
   if (u.suelto) return va+ICO[u.suelto]+' Recolecta '+u.suelto;
   if (u.orden) return '🚶 Caminando';
@@ -1517,4 +1555,4 @@ function cuadro(ms) {
 addEventListener('pagehide', guardar);
 cargar().then(()=>{ menu(); requestAnimationFrame(cuadro); window.__listo=true; }).catch(err=>{ $('menucuerpo').innerHTML='No se pudo cargar el mundo: '+err.message; console.error(err); });
 // Acceso para pruebas
-window.juego = {M, get territorio(){return territorio;}, calidad, transitable, buscarCamino, actividad, mas, menos, tareaDe, R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};
+window.juego = {puestoDe, M, get territorio(){return territorio;}, calidad, transitable, buscarCamino, actividad, mas, menos, tareaDe, R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};
