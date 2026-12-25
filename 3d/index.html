@@ -42,6 +42,10 @@
   .ramas{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
   .rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
   .flecha{text-align:center;color:#c9a24b;font-size:10px;margin:-4px 0 2px}
+  .reparto{display:flex;align-items:center;gap:6px;background:#322819;border:1px solid #5c4a2a;border-radius:9px;padding:3px 6px;margin:0 0 5px}
+  .reparto span{flex:1}.reparto b{min-width:22px;text-align:center;font-size:16px}
+  .reparto button{display:block;width:36px;margin:0;text-align:center;padding:5px 0}
+  button.persona{padding:4px 8px;margin-bottom:4px}
   @media (max-width:760px){
     .ramas{grid-template-columns:repeat(2,1fr)}
     #tarjeta{width:auto;right:8px;top:112px;max-height:42%;overflow:auto}
@@ -65,6 +69,6 @@
 <div id="controles"></div>
 <div id="sala"></div>
 <div id="menu"><div class="caja"><h1>🏰 Reino 3D</h1><div id="menucuerpo">Cargando el mundo…</div></div></div>
-<script type="module" src="./juego.js?v=4"></script>
+<script type="module" src="./juego.js?v=5"></script>
 </body>
 </html>
