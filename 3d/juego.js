@@ -6,9 +6,10 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {clone as clonarEsqueleto} from 'three/addons/utils/SkeletonUtils.js';
+import {crearReino, EDIFICIOS_EXTRA, UNIDADES_EXTRA, INFLUYENTES} from './reino.js?v=1';
 
 // ============================ DATOS ============================
-const COLS = 72, FILAS = 72, TOTAL = COLS * FILAS, CLAVE = 'reino3d-v2', DIA = 240;
+const COLS = 72, FILAS = 72, TOTAL = COLS * FILAS, CLAVE = 'reino3d-v3', DIA = 240;
 const EQUIPOS = [
   {nombre:'Tu reino', color:'blue',   hex:0x3d8bff},
   {nombre:'Kareth',   color:'red',    hex:0xe8503a},
@@ -44,6 +45,8 @@ const UNIDADES = {
   caballero: {n:'Caballero', i:'🐎', vida:220, dano:19, alcance:1.5, vel:4, cad:1.2, t:16, vista:9, coste:{comida:100,oro:40,hierro:30}, fuerte:{arquero:1.9,catapulta:2.5}},
   catapulta: {n:'Catapulta', i:'🪨', vida:170, dano:45, alcance:11, vel:1.1, cad:4, t:26, vista:11, coste:{madera:200,hierro:60,oro:50}, edificios:4}
 };
+Object.assign(EDIFICIOS, EDIFICIOS_EXTRA); Object.assign(UNIDADES, UNIDADES_EXTRA);
+const reserva = new Set();
 const MEJORAS = {
   herramientas:{en:'castillo', n:'Herramientas', i:'🔨', ayuda:'aldeanos +30% rendimiento', coste:{comida:150,madera:100}},
   murosaltos:  {en:'castillo', n:'Cimientos', i:'🏛️', ayuda:'edificios +25% resistencia', coste:{piedra:200}, era:2},
@@ -192,7 +195,7 @@ function crearTerreno() {
 let nubes = [];
 // Lo no explorado se ve oscuro y sin detalle; los edificios ocultan la decoración de su casilla
 function pintarCelda(i) {
-  const [x,z]=pos(i), visible=visto[i], tapada=ocupado.has(i);
+  const [x,z]=pos(i), visible=visto[i], tapada=ocupado.has(i)||reserva.has(i);
   for (const o of ranura[i]) {
     const base = o.m.startsWith('hex_'), m=inst[o.m]; if (!m) continue;
     const esc = base ? 1 : (visible && !tapada ? o.esc : 0);
@@ -205,8 +208,9 @@ function actualizarNiebla() {
   const antes = ve; ve = new Uint8Array(TOTAL);
   const mira = (i, radio) => { const [x,z]=pos(i); const r=Math.ceil(radio/1.6); const c=i%COLS, f=(i/COLS)|0;
     for (let b=f-r;b<=f+r;b++) for (let a=c-r;a<=c+r;a++) { if (a<0||b<0||a>=COLS||b>=FILAS) continue; const j=idx(a,b), [p,q]=pos(j); if ((p-x)**2+(q-z)**2 <= radio*radio) ve[j]=1; } };
-  for (const e of edificios) if (e.equipo===0) mira(e.i, e.tipo==='castillo'?17:e.tipo==='torre'?14:9);
-  for (const u of unidades) if (u.equipo===0 && u.vida>0) mira(u.celda, UNIDADES[u.tipo].vista+2);
+  for (const e of edificios) if (e.equipo===0) mira(e.i, (e.tipo==='castillo'?17:e.tipo==='torre'?14:9)+R.bono(0,'vista'));
+  for (const u of unidades) if (u.equipo===0 && u.vida>0) mira(u.celda, UNIDADES[u.tipo].vista+2+R.bono(0,'vista'));
+  for (const p of S.pueblos||[]) if (p.dueno===0) mira(p.i, 11);
   let cambios=0;
   for (let i=0;i<TOTAL;i++) { const nuevo = ve[i] && !visto[i]; if (nuevo) visto[i]=1; if (nieblaSucia || nuevo || ve[i]!==antes[i]) { pintarCelda(i); cambios++; } }
   nieblaSucia=false; if (cambios) miniSucio=true;
@@ -223,27 +227,31 @@ const castilloDe = e => edificios.find(b => b.equipo===e && b.tipo==='castillo' 
 function porQueNo(equipo, tipo, i) {
   const d=EDIFICIOS[tipo];
   if (eq(equipo).era < d.era) return `Requiere la era ${ERAS[d.era]}`;
+  if (tipo==='puerto' && equipo===0 && !R.tiene('navegacion')) return 'Investiga Navegación';
   if (d.requiere && !edificios.some(b=>b.equipo===equipo&&b.tipo===d.requiere&&b.listo)) return `Primero construye: ${EDIFICIOS[d.requiere].n}`;
   if (i===undefined) return '';
-  if (tiles[i]!=='pasto' || ocupado.has(i) || i===S.pueblo?.mesa) return 'Elige una casilla de pasto libre';
+  if (tiles[i]!=='pasto' || ocupado.has(i) || i===S.pueblo?.mesa || reserva.has(i)) return 'Elige una casilla de pasto libre';
   if (!edificios.some(b => b.equipo===equipo && (b.tipo==='castillo'||b.tipo==='torre') && dist(b.i,i) <= (b.tipo==='castillo'?19:11))) return 'Está fuera de tu territorio (una torre lo amplía)';
-  if (d.junto && !anillo(i,2).some(j=>d.junto.includes(tiles[j]))) return `Debe estar junto a: ${d.junto.join(', ')}`;
+  if (d.junta && !vecinos(i).some(hondo)) return 'Debe estar pegado al agua';
+  if (d.junto && !d.junta && !anillo(i,2).some(j=>d.junto.includes(tiles[j]))) return `Debe estar junto a: ${d.junto.join(', ')}`;
   return '';
 }
 function crearEdificio(tipo, equipo, i, listo=false, datos={}) {
-  const d=EDIFICIOS[tipo], e={id:idSig++, tipo, equipo, i, listo, avance:listo?1:0, vida:0, cola:[], reloj:0, giro:0, ...datos};
-  e.max = d.vida*nivelVida(equipo); if (!datos.vida) e.vida = listo ? e.max : e.max*0.15;
+  const d=EDIFICIOS[tipo], e={id:idSig++, tipo, equipo, i, listo, avance:listo?1:0, vida:0, cola:[], reloj:0, giro:0, nivel:1, ...datos};
+  e.max = d.vida*nivelVida(equipo)*Math.pow(1.35,e.nivel-1); if (!datos.vida) e.vida = listo ? e.max : e.max*0.15;
   if (tipo==='mina' && !e.produce) { const j = anillo(i,2).find(j=>['oro','hierro','piedra'].includes(tiles[j])); e.produce = j===undefined?'piedra':tiles[j]; }
   if (d.produce) e.produce = d.produce;
   if (e.cupo===undefined) e.cupo = d.obreros||0;
   edificios.push(e); ocupado.set(i,e); pintarCelda(i); vestir(e);
   return e;
 }
-function vestir(e) {
+function vestir(e, rehacer) {
+  if (rehacer) escena.remove(e.grupo);
   const d=EDIFICIOS[e.tipo], [x,z]=pos(e.i), col=EQUIPOS[e.equipo].color;
   const g = new THREE.Group(); g.position.set(x,0,z);
   const nombre = e.tipo==='muralla' ? 'wall_straight' : `${d.modelo}_${col}`;
-  const cuerpo = malla(nombre, d.escala||1); g.add(cuerpo); e.cuerpo=cuerpo;
+  const cuerpo = malla(nombre, d.escala||1);
+  if (e.nivel>1 && e.tipo!=='muralla') for (let k=1;k<e.nivel;k++) { const b=malla(`flag_${col}`,1.3); b.position.set(k===1?-1.05:1.05, 0, -0.45); g.add(b); } g.add(cuerpo); e.cuerpo=cuerpo;
   const extra = (n,a,b,esc=1,giro=0,y=0) => { const m=malla(n,esc); m.position.set(a,y,b); m.rotation.y=giro; g.add(m); return m; };
   if (e.tipo==='granja') for (let k=0;k<6;k++) { const a=k*Math.PI/3; extra('building_grain', Math.cos(a)*0.75, Math.sin(a)*0.75, 0.42, a); }
   if (e.tipo==='castillo') { extra(`flag_${col}`, 1.05, 0.55, 1.6); extra('barrel',-0.9,0.8,1.3); }
@@ -254,6 +262,8 @@ function vestir(e) {
   if (e.tipo==='establo') { for (let k=-1;k<=1;k++) extra('fence_wood_straight', k*0.62, 1.0, 0.32); const c=caballo(0x7a4a26); c.position.set(-0.75,0,0.55); c.rotation.y=1.2; g.add(c); extra('sack',0.85,0.65,1.3); }
   if (e.tipo==='aserradero') { extra('resource_lumber',0.8,0.85,1.3,0.4); extra('wheelbarrow',-0.85,0.8,1.2,1); }
   if (e.tipo==='mina') { extra('wheelbarrow',0.8,0.9,1.2,-0.8); extra('resource_stone',-0.8,0.9,1.3); }
+  if (e.tipo==='puerto') { const w=vecinos(e.i).find(hondo); if (w!==undefined) { const [a,b]=pos(w), [px,pz]=pos(e.i); for (let k=1;k<=4;k++) pieza(g, caja(0.5,0.08,0.28), 0x8a5a30, (a-px)*k*0.22, 0.04, (b-pz)*k*0.22).rotation.y=-Math.atan2(b-pz,a-px)+Math.PI/2; } extra('crate_A_big',0.9,0.7,1.1); }
+  if (e.tipo==='juzgado') { [-0.55,0.55].forEach(x=>pieza(g, new THREE.CylinderGeometry(0.09,0.11,0.9,8), 0xe8e2d0, x,0.45,0.85)); pieza(g, caja(1.4,0.12,0.22), 0xe8e2d0, 0,0.96,0.85); }
   if (e.tipo==='muralla') { const lado = vecinos(e.i).find(j=>['muralla','torre'].includes(ocupado.get(j)?.tipo)); if (lado!==undefined) { const [a,b]=pos(lado); g.rotation.y = -Math.atan2(b-z, a-x); }
     else g.rotation.y = e.giro; cuerpo.scale.set(1.05,1.1,1); }
   const palo=new THREE.Group(); pieza(palo, caja(0.05,0.45,0.05), 0x4a2f18, 0,0.22,0); palo.flama=new THREE.Mesh(geoFlama, matFlama); palo.flama.position.y=0.52; palo.add(palo.flama); palo.position.set(e.tipo==='castillo'?-0.95:0.55, 0, e.tipo==='muralla'?0.55:0.95); g.add(palo); e.antorcha=palo;
@@ -264,7 +274,7 @@ function vestir(e) {
 function avanceVisual(e) {
   const obra = !e.listo;
   e.andamio.visible = e.tierra.visible = obra;
-  const d=EDIFICIOS[e.tipo], esc=d.escala||1;
+  const d=EDIFICIOS[e.tipo], esc=(d.escala||1)*(1+0.09*((e.nivel||1)-1));
   if (e.tipo!=='muralla') e.cuerpo.scale.set(esc, obra ? esc*Math.max(0.06,e.avance) : esc, esc);
 }
 function destruir(e) {
@@ -287,6 +297,7 @@ function destruir(e) {
 
 // ============================ UNIDADES ============================
 const APARIENCIA = {
+  explorador:{m:['Rogue'], ocultar:/Crossbow|Throwable/},
   milicia:  {m:['Barbarian'], ocultar:/Offhand|Shield|2H_|Mug|Cape|Hat/},
   aldeano:  {m:['Barbarian','Rogue'], ocultar:/Offhand|Shield|2H_|Mug|Crossbow|Knife|Throwable|Cape/},
   espada:   {m:['Knight'], ocultar:/Offhand|2H_|Badge|Rectangle|Spike/},
@@ -339,6 +350,7 @@ function crearUnidad(tipo, equipo, x, z, datos={}) {
   u.max = d.vida * (tipo!=='aldeano' && tipo!=='noble' && eq(equipo).mejoras.includes('armaduras') ? 1.25 : 1); if (u.vida===undefined) u.vida=u.max;
   const g=new THREE.Group();
   if (tipo==='catapulta') { u.maquina=catapultaModelo(EQUIPOS[equipo].hex); g.add(u.maquina); }
+  else if (tipo==='barco') { u.nave=barcoModelo(EQUIPOS[equipo].hex); g.add(u.nave); }
   else if (tipo==='noble') vestirNoble(u, g, equipo);
   else {
     const nombre = APARIENCIA[tipo].m[u.id % APARIENCIA[tipo].m.length];
@@ -363,10 +375,29 @@ function animar(u, nombre, ritmo=1) {
 }
 function quitar(u) { escena.remove(u.grupo); const k=unidades.indexOf(u); if (k>=0) unidades.splice(k,1); seleccion=seleccion.filter(s=>s!==u); }
 
+function barcoModelo(c) {
+  const g=new THREE.Group(); pieza(g, caja(0.62,0.26,1.25), 0x6d4523, 0,0.14,0); pieza(g, new THREE.ConeGeometry(0.44,0.6,4).rotateX(Math.PI/2).rotateZ(Math.PI/4).scale(1,0.42,1), 0x6d4523, 0,0.14,0.9);
+  pieza(g, caja(0.7,0.08,1.3), 0x8a5a30, 0,0.3,0); pieza(g, caja(0.5,0.26,0.36), 0x8a5a30, 0,0.44,-0.45); pieza(g, caja(0.05,1.3,0.05), 0x4a2f18, 0,0.95,0.1);
+  pieza(g, caja(0.9,0.72,0.04), 0xf2ead6, 0,1.05,0.14); pieza(g, caja(0.9,0.18,0.05), c, 0,1.05,0.15); pieza(g, caja(0.3,0.16,0.02), c, 0.17,1.68,0.1);
+  return g;
+}
+// Los barcos comercian entre su puerto y mar abierto, y disparan a la costa enemiga
+function navegar(u, dt) {
+  u.cd-=dt;
+  if (u.cd<=0) { u.cd=2; const o=unidades.find(o=>hostil(u.equipo,o.equipo)&&atacable(o)&&Math.hypot(o.x-u.x,o.z-u.z)<6.5); if (o) disparar(u.x,0.9,u.z,o,14*(1+R.bono(u.equipo,'ataque')),false,u.equipo); }
+  if (andar(u,dt)) return;
+  if (u.orden) { u.orden=null; return; }
+  if (u.auto===false) return;
+  u.ocio=(u.ocio||0)-dt; if (u.ocio>0) return; u.ocio=2;
+  const puerto=edificios.find(e=>e.equipo===u.equipo&&e.tipo==='puerto'&&e.listo); if (!puerto) return;
+  if (u.lejos) { u.lejos=false; const w=vecinos(puerto.i).find(hondo); if (w!==undefined) ir(u,...pos(w)); }
+  else { if (u.viajo) { eq(u.equipo).res.oro+=18; if (u.equipo===0) flota(u.x,1.5,u.z,'+18 🪙'); } u.viajo=true; u.lejos=true; const l=anillo(u.celda,14).filter(i=>hondo(i)&&dist(i,u.celda)>10); if (l.length) ir(u,...pos(uno(l))); }
+}
 // ============================ CAMINOS (A*) ============================
+const hondo = i => tiles[i]==='agua';
 const puerta = (i, equipo) => { const e=ocupado.get(i); return equipo!==undefined && e?.tipo==='muralla' && e.equipo===equipo; };
-const libre = (i, equipo) => tiles[i]!=='agua' && tiles[i]!=='monte' && (!ocupado.has(i) || puerta(i,equipo));
-function buscarCamino(a, b, equipo) {
+const libre = (i, equipo) => tiles[i]!=='agua' && tiles[i]!=='monte' && !reserva.has(i) && (!ocupado.has(i) || puerta(i,equipo));
+function buscarCamino(a, b, equipo, pasa=libre) {
   if (a<0||b<0) return null; if (a===b) return [];
   const de=new Map([[a,-1]]), g=new Map([[a,0]]), pila=[[0,a]];
   const meter=(p,n)=>{ pila.push([p,n]); let k=pila.length-1; while (k>0) { const m=(k-1)>>1; if (pila[m][0]<=pila[k][0]) break; [pila[m],pila[k]]=[pila[k],pila[m]]; k=m; } };
@@ -377,7 +408,7 @@ function buscarCamino(a, b, equipo) {
     if (x===b) { cerca=b; break; }
     const h=dist(x,b); if (h<dc) { dc=h; cerca=x; }
     for (const v of vecinos(x)) {
-      if (!libre(v,equipo) && v!==b) continue;
+      if (!pasa(v,equipo) && v!==b) continue;
       const c=g.get(x) + (tiles[v]==='bosque'?2.8:2);
       if (c < (g.get(v) ?? 1e9)) { g.set(v,c); de.set(v,x); meter(c+dist(v,b), v); }
     }
@@ -387,16 +418,17 @@ function buscarCamino(a, b, equipo) {
 }
 function ir(u, x, z) {
   const fin=celdaEn(x,z); if (fin<0) return;
+  if (u.tipo==='barco') { const w=hondo(fin)?fin:anillo(fin,3).filter(hondo).sort((a,b)=>dist(a,fin)-dist(b,fin))[0]; if (w===undefined) return; const ruta=buscarCamino(u.celda,w,u.equipo,hondo); if (ruta) u.camino=ruta.filter(hondo).map(i=>pos(i)); return; }
   const c=buscarCamino(u.celda, fin, u.equipo); if (!c) return;
   u.camino=c.map(i=>pos(i));
   if (libre(fin,u.equipo) && (!c.length || c[c.length-1]===fin)) { if (u.camino.length) u.camino[u.camino.length-1]=[x,z]; else u.camino=[[x,z]]; }
   else if (ocupado.has(fin) && !puerta(fin,u.equipo) && u.camino.length) { const [a,b]=pos(fin), p=u.camino.length>1?u.camino[u.camino.length-2]:[u.x,u.z], l=Math.hypot(p[0]-a,p[1]-b)||1; u.camino[u.camino.length-1]=[a+(p[0]-a)/l*1.15, b+(p[1]-b)/l*1.15]; }
 }
-function empujar(u, dx, dz) { const i=celdaEn(u.x+dx,u.z+dz); if (i>=0 && libre(i,u.equipo)) { u.x+=dx; u.z+=dz; u.celda=i; } }
+function empujar(u, dx, dz) { const i=celdaEn(u.x+dx,u.z+dz); if (i>=0 && (u.tipo==='barco'?hondo(i):libre(i,u.equipo))) { u.x+=dx; u.z+=dz; u.celda=i; } }
 function andar(u, dt) {
   if (!u.camino || !u.camino.length) return false;
   const [x,z]=u.camino[0], dx=x-u.x, dz=z-u.z, d=Math.hypot(dx,dz);
-  const paso=UNIDADES[u.tipo].vel * (tiles[u.celda]==='bosque'?0.75:1) * dt;
+  const paso=UNIDADES[u.tipo].vel * (tiles[u.celda]==='bosque'?0.75:1) * (1+R.bono(u.equipo,'marcha')+(u.tipo==='caballero'?R.bono(u.equipo,'caballo'):0)) * (u.forma==='carga'?1.25:u.forma==='escudos'?0.8:1) * dt;
   if (d<=paso) { u.x=x; u.z=z; u.camino.shift(); } else { u.x+=dx/d*paso; u.z+=dz/d*paso; u.giro=Math.atan2(dx,dz); }
   u.celda=celdaEn(u.x,u.z);
   return true;
@@ -427,7 +459,7 @@ const enPuesto = e => unidades.filter(u=>u.oficio===e.id && u.vida>0 && u.fase==
 // Asignar una tarea a un aldeano
 function asignar(u, tarea) {
   Object.assign(u, {pref:tarea, oficio:null, suelto:null, fase:'', orden:null, camino:null, obj:null});
-  if (ICO[tarea]) { const e=edificios.find(e=>e.equipo===u.equipo&&e.listo&&e.produce===tarea&&unidades.filter(x=>x.oficio===e.id).length<EDIFICIOS[e.tipo].obreros);
+  if (ICO[tarea]) { const e=edificios.find(e=>e.equipo===u.equipo&&e.listo&&e.produce===tarea&&unidades.filter(x=>x.oficio===e.id).length<R.maxObreros(e));
     if (e) { u.oficio=e.id; e.cupo=Math.max(e.cupo, unidades.filter(x=>x.oficio===e.id).length); } else u.suelto=tarea; }
   u.dice={texto:{comida:'A sembrar',madera:'A talar',piedra:'A picar piedra',oro:'A buscar oro',hierro:'Por hierro',construir:'A construir',auto:'Donde haga falta',libre:'A descansar'}[tarea], t:3};
 }
@@ -457,7 +489,7 @@ function trabajar(u, dt) {
     const d=Math.hypot(ex-u.x, ez-u.z);
     if (d>1.7) { if (!u.camino?.length) ir(u,ex,ez); const m=andar(u,dt); animar(u, m?'Running_A':'Idle'); if (!m) u.camino=null; }
     else { u.camino=null; u.giro=Math.atan2(ex-u.x, ez-u.z); animar(u,'1H_Melee_Attack_Chop',0.8);
-      const ritmo = u.equipo===0 && S.pueblo.lider.rasgo==='constructor' ? 1.35 : 1;
+      const ritmo = (u.equipo===0 && S.pueblo.lider.rasgo==='constructor' ? 1.35 : 1) * (1+R.bono(u.equipo,'obra'));
       e.avance=Math.min(1, e.avance + ritmo*dt/EDIFICIOS[e.tipo].t/1.6); e.vida=Math.min(e.max, e.vida + e.max*0.85*dt/EDIFICIOS[e.tipo].t/1.6);
       u.t+=dt; if (u.t>0.8) { u.t=0; for (let k=0;k<5;k++) chispa(ex+(Math.random()-0.5),0.3,ez+(Math.random()-0.5), 0xcdb58c, 0.8, 0.8); if (e.equipo===0) sfx.martillo(u.x,u.z); }
       if (e.avance>=1) { e.listo=true; e.vida=e.max; if (e.equipo===0) { avisa(`${EDIFICIOS[e.tipo].n} terminado`); sfx.listo(); flota(ex,2,ez,'✅'); }
@@ -489,7 +521,7 @@ function trabajar(u, dt) {
     const m=andar(u,dt); animar(u, m?'Walking_A':'Idle');
     if (!m || Math.hypot(ex-u.x,ez-u.z)<1.35) {
       const base = {comida:9, madera:8, piedra:6, oro:5, hierro:5}[e.produce];
-      const n = base * 1.3 * rinde(u.equipo, e.produce);
+      const n = base * 1.3 * rinde(u.equipo, e.produce) * (1+0.2*(e.nivel-1)) * (e.turbo>0?2:1);
       eq(u.equipo).res[e.produce]+=n; if (u.equipo===0) flota(ex,1.8,ez, `+${Math.round(n)} ${ICO[e.produce]}`);
       u.fase=''; u.camino=null;
     }
@@ -498,12 +530,14 @@ function trabajar(u, dt) {
 }
 
 // ============================ COMBATE ============================
-const esSoldado = u => u.tipo!=='aldeano' && u.tipo!=='noble';
+const esSoldado = u => !['aldeano','noble','explorador','barco'].includes(u.tipo);
+const hostil = (a,b) => R.hostil(a,b);
 const atacable = u => u.vida>0 && !u.dentro && u.tipo!=='noble';
 const vivoObj = o => o && (o.cuerpo ? !o.muerto : o.vida>0 && !o.dentro);
 const dondeEsta = o => o.cuerpo ? pos(o.i) : [o.x,o.z];
 function dano(o, n) {
   if (!vivoObj(o)) return;
+  if (!o.cuerpo) n*=(1-R.bono(o.equipo,'defensa'))*(o.forma==='escudos'?0.7:1);
   o.vida-=n; o.herido=3;
   if (o.cuerpo) { if (o.vida<=0) destruir(o); return; }
   if (o.vida<=0) { if (o.equipo===0) animo(-1.2); o.vida=0; o.muriendo=2.4; o.camino=null; o.marca.visible=false; animar(o,'Death_A'); if (o.maquina) o.maquina.rotation.z=0.5; seleccion=seleccion.filter(s=>s!==o); }
@@ -515,29 +549,30 @@ function potencia(a, o) {
   if (m.includes('flechas') && a.tipo==='arquero') n*=1.3;
   if (a.equipo===0 && S.pueblo.lider.rasgo==='guerrera') n*=1.15;
   if (cultura(a.equipo).k==='guerrera') n*=1.1;
+  n*=1+R.bono(a.equipo,'ataque'); if (a.equipo===0 && S.furia>0) n*=1.2; if (a.forma==='carga') n*=1.12;
   if (o.cuerpo) n*= d.edificios || (a.tipo==='arquero'?0.35:0.8); else n*= d.fuerte?.[o.tipo] || (a.tipo==='catapulta'?0.6:1);
   return n;
 }
 const geoFlecha = new THREE.CylinderGeometry(0.015,0.015,0.42,4).rotateX(Math.PI/2);
-function disparar(x,y,z, obj, n, piedra) {
+function disparar(x,y,z, obj, n, piedra, quien=0) {
   const m = piedra ? malla('projectile_catapult',1.1) : new THREE.Mesh(geoFlecha, mate(0xf4ead0));
   const [a,b]=dondeEsta(obj);
-  proyectiles.push({m, x,y,z, a:a+(piedra?0:(Math.random()-0.5)*0.2), b, obj, n, t:0, dur:Math.max(0.25, Math.hypot(a-x,b-z)/(piedra?7:13)), arco:piedra?3.5:0.8, piedra});
+  proyectiles.push({m, quien, x,y,z, a:a+(piedra?0:(Math.random()-0.5)*0.2), b, obj, n, t:0, dur:Math.max(0.25, Math.hypot(a-x,b-z)/(piedra?7:13)), arco:piedra?3.5:0.8, piedra});
   escena.add(m);
 }
 function buscarEnemigo(u, radio) {
   let mejor=null, d=radio;
-  for (const o of unidades) if (o.equipo!==u.equipo && atacable(o)) { const k=Math.hypot(o.x-u.x,o.z-u.z); if (k<d) { d=k; mejor=o; } }
-  if (u.tipo==='catapulta' || !mejor) for (const e of edificios) if (e.equipo!==u.equipo) { const [a,b]=pos(e.i), k=Math.hypot(a-u.x,b-u.z)+(e.tipo==='muralla'?3:0); if (k<d) { d=k; mejor=e; } }
+  for (const o of unidades) if (hostil(u.equipo,o.equipo) && atacable(o)) { const k=Math.hypot(o.x-u.x,o.z-u.z); if (k<d) { d=k; mejor=o; } }
+  if (u.tipo==='catapulta' || !mejor) for (const e of edificios) if (hostil(u.equipo,e.equipo)) { const [a,b]=pos(e.i), k=Math.hypot(a-u.x,b-u.z)+(e.tipo==='muralla'?3:0); if (k<d) { d=k; mejor=e; } }
   return mejor;
 }
 function pelear(u, dt) {
-  const d=UNIDADES[u.tipo], [a,b]=dondeEsta(u.obj), lejos=Math.hypot(a-u.x,b-u.z), alcance=d.alcance + (u.obj.cuerpo?1.05:0);
+  const d=UNIDADES[u.tipo], [a,b]=dondeEsta(u.obj), lejos=Math.hypot(a-u.x,b-u.z), alcance=d.alcance + (u.obj.cuerpo?1.05:0) + (u.tipo==='arquero'?R.bono(u.equipo,'alcance')+(u.forma==='linea'?1.5:0):0);
   u.cd-=dt;
   if (lejos>alcance) {
     u.t-=dt; if (!u.camino?.length || u.t<=0) { u.t=1; ir(u,a,b); }
     const avanza=andar(u,dt); animar(u, avanza?'Running_A':'Idle');
-    if (!avanza && u.obj.tipo!=='muralla') { const m=edificios.find(e=>e.tipo==='muralla'&&e.equipo!==u.equipo&&dist(e.i,u.celda)<5); if (m) u.obj=m; }
+    if (!avanza && u.obj.tipo!=='muralla') { const m=edificios.find(e=>e.tipo==='muralla'&&hostil(u.equipo,e.equipo)&&dist(e.i,u.celda)<5); if (m) u.obj=m; }
     return;
   }
   u.camino=null; u.giro=Math.atan2(a-u.x,b-u.z);
@@ -545,8 +580,8 @@ function pelear(u, dt) {
   if (u.cd<=0) {
     u.cd=d.cad; u.golpe=0.5;
     if (u.acciones) { u.anim=''; animar(u, atq, 1.2); }
-    if (u.tipo==='arquero') { disparar(u.x,0.6,u.z,u.obj,potencia(u,u.obj)); sfx.flecha(u.x,u.z); }
-    else if (u.tipo==='catapulta') { disparar(u.x,1,u.z,u.obj,potencia(u,u.obj),true); u.golpe=0.8; sfx.derrumbe(u.x,u.z); }
+    if (u.tipo==='arquero') { disparar(u.x,0.6,u.z,u.obj,potencia(u,u.obj),false,u.equipo); sfx.flecha(u.x,u.z); }
+    else if (u.tipo==='catapulta') { disparar(u.x,1,u.z,u.obj,potencia(u,u.obj),true,u.equipo); u.golpe=0.8; sfx.derrumbe(u.x,u.z); }
     else { dano(u.obj, potencia(u,u.obj)); chispa(a+(u.x-a)*0.3,0.55,b+(u.z-b)*0.3, 0xffe9a0, 1.4, 0.35); sfx.choque(u.x,u.z); }
   }
 }
@@ -559,6 +594,9 @@ function pensarUnidad(u, dt) {
   if (u.tipo==='noble') { vidaNoble(u,dt); return; }
   if (u.recluta) { irARecluta(u,dt); return; }
   if (u.tipo==='aldeano' && refugiarse(u,dt)) return;
+  if (u.tipo==='barco') { navegar(u,dt); return; }
+  if (u.tipo==='explorador') { if (!u.camino?.length && u.auto!==false && !u.orden) { u.ocio=(u.ocio||0)-dt; if (u.ocio<=0) { u.ocio=0.6; let m=-1,dm=1e9; for (let k=0;k<60;k++) { const i=azar(TOTAL); if (!visto[i]&&libre(i)) { const q=dist(i,u.celda); if (q<dm) { dm=q; m=i; } } } if (m>=0) ir(u,...pos(m)); } }
+    const m=andar(u,dt); animar(u, m?'Running_A':'Idle'); if (!m) u.orden=null; return; }
   if (u.orden?.tipo==='ir') {                                   // orden del jugador: obedecer antes de pelear
     const m=andar(u,dt); animar(u, m?'Running_A':'Idle'); if (!m) u.orden=null; return;
   }
@@ -577,6 +615,7 @@ function moverModelo(u, dt, t) {
   const g=u.grupo; g.position.set(u.x,0,u.z);
   let dif=u.giro-g.rotation.y; dif=Math.atan2(Math.sin(dif),Math.cos(dif)); g.rotation.y+=dif*Math.min(1,dt*10);
   const anda = u.camino?.length>0;
+  if (u.nave) { u.nave.position.y=-0.2+Math.sin(t*2+u.id)*0.04; u.nave.rotation.z=Math.sin(t*1.6+u.id)*0.05; }
   if (u.montado) { u.montado.patas.forEach((p,k)=>{ const f=t*11+[0,Math.PI,Math.PI,0][k]; p.rotation.x=anda?Math.sin(f)*0.65:0; p.rodilla.rotation.x=anda?Math.max(0,Math.cos(f))*0.9:0; });
     const bote=anda?Math.abs(Math.sin(t*11))*0.07:0; u.montado.position.y=bote; u.o.position.y=0.34+bote; u.montado.cola.rotation.x=0.5+Math.sin(t*5+u.id)*0.2; u.montado.rotation.x=u.golpe>0?-u.golpe*0.35:0; }
   if (u.maquina) { if (anda) u.maquina.ruedas.forEach(r=>r.rotation.x+=dt*6); u.maquina.brazo.rotation.x = u.golpe>0 ? (u.golpe>0.45?(0.8-u.golpe)*4.4:u.golpe*3.4) : 0; }
@@ -586,7 +625,7 @@ function moverModelo(u, dt, t) {
 
 // ============================ EDIFICIOS: producción, torres, iglesia ============================
 const poblacion = e => unidades.filter(u=>u.equipo===e&&u.vida>0&&u.tipo!=='noble'&&!u.recluta).length + edificios.filter(b=>b.equipo===e).reduce((n,b)=>n+b.cola.filter(c=>UNIDADES[c]).length,0);
-const tope = e => Math.min(120, edificios.filter(b=>b.equipo===e&&b.listo).reduce((n,b)=>n+(EDIFICIOS[b.tipo].pob||0),0));
+const tope = e => Math.min(160, R.bono(e,'pob') + edificios.filter(b=>b.equipo===e&&b.listo).reduce((n,b)=>n+(EDIFICIOS[b.tipo].pob?EDIFICIOS[b.tipo].pob+(b.tipo==='casa'?3:6)*((b.nivel||1)-1):0),0));
 function encargar(e, que) {
   if (!e.listo) return 'El edificio sigue en obra';
   if (e.cola.length>=5) return 'La fila está llena';
@@ -595,30 +634,31 @@ function encargar(e, que) {
   if (que==='aldeano' && poblacion(e.equipo)>=tope(e.equipo)) return 'Población al tope: construye casas';
   if (MEJORAS[que] && edificios.some(b=>b.equipo===e.equipo&&b.cola.includes(que))) return 'Ya está en camino';
   let voluntario=null;
-  if (UNIDADES[que] && que!=='aldeano') { voluntario=buscarVoluntario(e); if (!voluntario) return 'No hay aldeanos para reclutar: forma más en el Ayuntamiento'; }
+  if (UNIDADES[que] && que!=='aldeano' && que!=='barco') { voluntario=buscarVoluntario(e); if (!voluntario) return 'No hay aldeanos para reclutar: forma más en el Ayuntamiento'; }
   if (!pagar(e.equipo,coste)) return 'No te alcanza';
   if (voluntario) { Object.assign(voluntario, {recluta:e.id, oficio:null, suelto:null, fase:'', orden:null, camino:null, dentro:null}); voluntario.dice={texto:'¡Me enlisto!', t:3}; seleccion=seleccion.filter(x=>x!==voluntario); if (voluntario.marca) voluntario.marca.visible=false; }
   e.cola.push(que); return '';
 }
-const duracion = que => que==='era' ? 40 : UNIDADES[que] ? UNIDADES[que].t : 30;
+const duracion = que => que==='nivel' ? 25 : que==='era' ? 40 : UNIDADES[que] ? UNIDADES[que].t : 30;
 function pensarEdificio(e, dt) {
   e.herido=Math.max(0,(e.herido||0)-dt);
   const d=EDIFICIOS[e.tipo], [x,z]=pos(e.i);
   if (e.vida<e.max*0.55 && e.listo && Math.random()<dt*9) chispa(x+(Math.random()-0.5)*0.8, 0.9, z+(Math.random()-0.5)*0.8, Math.random()<0.6?0xff7a1a:0x454038, 1.6, 0.9);
   if (!e.listo) return;
   if (e.cola.length) {
-    e.reloj+=dt*(e.cola[0]!=='aldeano' && enPuesto(e)? 1+0.4*enPuesto(e) : 1);
+    e.reloj+=dt*(e.cola[0]!=='aldeano' && enPuesto(e)? 1+0.4*enPuesto(e) : 1) * (1+0.25*(e.nivel-1)) * (UNIDADES[e.cola[0]]?1+R.bono(e.equipo,'recluta'):1);
     const que=e.cola[0];
     if (UNIDADES[que] && Math.random()<dt*3) chispa(x+0.6,0.4,z+0.9, 0xffd77a, 0.9, 0.4);
     if (e.reloj>=duracion(que)) {
       e.cola.shift(); e.reloj=0;
-      if (que==='era') { eq(e.equipo).era++; if (e.equipo===0) { avisa(`✨ Avanzaste a la era ${ERAS[eq(0).era]}`); sfx.listo(); } }
+      if (que==='nivel') R.subirNivel(e);
+      else if (que==='era') { eq(e.equipo).era++; if (e.equipo===0) { avisa(`✨ Avanzaste a la era ${ERAS[eq(0).era]}`); sfx.listo(); } }
       else if (MEJORAS[que]) { eq(e.equipo).mejoras.push(que); if (e.equipo===0) { avisa(`${MEJORAS[que].n}: lista`); sfx.listo(); }
         if (que==='armaduras') unidades.filter(u=>u.equipo===e.equipo&&esSoldado(u)).forEach(u=>{ u.max*=1.25; u.vida*=1.25; });
         if (que==='murosaltos') edificios.filter(b=>b.equipo===e.equipo).forEach(b=>{ b.max*=1.25; b.vida*=1.25; }); }
       else {
-        const sitio = vecinos(e.i).filter(j=>libre(j)).sort((a,b)=>pos(b)[1]-pos(a)[1])[0] ?? e.i;
-        const [a,b]=pos(sitio), u=crearUnidad(que, e.equipo, a+(Math.random()-0.5)*0.8, b+(Math.random()-0.5)*0.8);
+        const sitio = vecinos(e.i).filter(j=>que==='barco'?hondo(j):libre(j)).sort((a,b)=>pos(b)[1]-pos(a)[1])[0] ?? e.i;
+        const [a,b]=pos(sitio), u=crearUnidad(que, e.equipo, a+(Math.random()-0.5)*(que==='barco'?0:0.8), b+(Math.random()-0.5)*(que==='barco'?0:0.8));
         if (e.reunion) { u.orden={tipo:'ir'}; ir(u,...e.reunion); }
         if (e.equipo===0) flota(x,2,z, UNIDADES[que].i);
       }
@@ -626,8 +666,8 @@ function pensarEdificio(e, dt) {
   }
   if (d.dano || e.tipo==='castillo') {
     e.cd=(e.cd||0)-dt;
-    if (e.cd<=0) { e.cd = enPuesto(e)||e.tipo==='castillo' ? 1.4 : 2.8; if (e.tipo==='castillo') e.cd/=1+Math.min(8,unidades.filter(u=>u.dentro===e.id).length)*0.2; const alc=d.alcance||8; const o=unidades.find(u=>u.equipo!==e.equipo&&atacable(u)&&Math.hypot(u.x-x,u.z-z)<alc);
-      if (o) disparar(x, e.tipo==='torre'?2.3:3, z, o, (d.dano||12)*(eq(e.equipo).mejoras.includes('flechas')?1.3:1)); else e.cd=0.5; }
+    if (e.cd<=0) { e.cd = enPuesto(e)||e.tipo==='castillo' ? 1.4 : 2.8; if (e.tipo==='castillo') e.cd/=1+Math.min(8,unidades.filter(u=>u.dentro===e.id).length)*0.2; const alc=(d.alcance||8)+(e.nivel-1)*1.2+R.bono(e.equipo,'alcance'); const o=unidades.find(u=>hostil(e.equipo,u.equipo)&&atacable(u)&&Math.hypot(u.x-x,u.z-z)<alc);
+      if (o) disparar(x, e.tipo==='torre'?2.3:3, z, o, (d.dano||12)*(1+0.35*(e.nivel-1))*(eq(e.equipo).mejoras.includes('flechas')?1.3:1)); else e.cd=0.5; }
   }
   if (e.tipo==='mercado') eq(e.equipo).res.oro+=dt*0.35*enPuesto(e);
   if (e.tipo==='iglesia') for (const u of unidades) if (u.equipo===e.equipo&&u.vida>0&&u.vida<u.max&&Math.hypot(u.x-x,u.z-z)<6) u.vida=Math.min(u.max,u.vida+dt*5);
@@ -651,12 +691,13 @@ function efectos(dt) {
     const x=p.x+(p.a-p.x)*f, z=p.z+(p.b-p.z)*f, y=p.y*(1-f)+0.45*f+Math.sin(f*Math.PI)*p.arco;
     if (!p.piedra) p.m.lookAt(x+(x-p.m.position.x), y+(y-p.m.position.y), z+(z-p.m.position.z)); else p.m.rotation.x+=dt*9;
     p.m.position.set(x,y,z);
-    if (f>=1) { dano(p.obj,p.n); if (p.piedra) { for (let j=0;j<25;j++) chispa(p.a,0.3,p.b, j%3?0x8d8a85:0xff8a2a, 2.6, 0.8); unidades.forEach(u=>{ if (u!==p.obj && atacable(u) && Math.hypot(u.x-p.a,u.z-p.b)<1.2) dano(u,p.n*0.3); }); } escena.remove(p.m); proyectiles.splice(k,1); } }
+    if (f>=1) { dano(p.obj,p.n); if (p.piedra) { for (let j=0;j<25;j++) chispa(p.a,0.3,p.b, j%3?0x8d8a85:0xff8a2a, 2.6, 0.8); unidades.forEach(u=>{ if (u!==p.obj && atacable(u) && hostil(p.quien,u.equipo) && Math.hypot(u.x-p.a,u.z-p.b)<1.2) dano(u,p.n*0.3); }); } escena.remove(p.m); proyectiles.splice(k,1); } }
 }
 function flota(x,y,z,texto) { if (flotantes.length<60) flotantes.push({x,y,z,texto,t:1.6}); }
 
 // ============================ VIDA DEL PUEBLO ============================
 const ROLES = {
+  curandera:{n:'Curandera', i:'🌿'}, mercader:{n:'Mercader mayor', i:'💰'}, capitan:{n:'Veterano de guerra', i:'🎖️'}, maestra:{n:'Maestra herrera', i:'⚒️'},
   lider:   {n:'Líder del pueblo', i:'👑'},
   tesoro:  {n:'Tesorería y cosechas', i:'💰'},
   guerra:  {n:'General del ejército', i:'⚔️'},
@@ -689,6 +730,7 @@ function rinde(equipo, res) {
   if (equipo) n*=DIFS[S.dif].extra;
   if (c==='campesina' && res==='comida') n*=1.15;
   if (c==='artesana' && res!=='comida') n*=1.1;
+  n*=1+R.bono(equipo,res);
   if (equipo===0) { const p=S.pueblo; n *= p.apoyo>70?1.15:p.apoyo<35?0.8:1; if (p.lider.rasgo==='labrador' && res==='comida') n*=1.25; }
   return n;
 }
@@ -709,7 +751,7 @@ function ponerMesa() {
   escena.add(g); pintarCelda(i);
 }
 function vestirNoble(u, g, equipo) {
-  const traje = {lider:['Knight',/Offhand|Shield|Sword|Helmet/], tesoro:['Barbarian',/Offhand|Shield|Axe|Mug/], guerra:['Knight',/Offhand|2H_|Badge|Rectangle|Spike|Helmet/], voz:['Rogue',/Crossbow|Knife|Throwable/], heraldo:['Rogue_Hooded',/Crossbow|Knife|Throwable/]}[u.rol||'lider'];
+  const traje = {lider:['Knight',/Offhand|Shield|Sword|Helmet/], tesoro:['Barbarian',/Offhand|Shield|Axe|Mug/], guerra:['Knight',/Offhand|2H_|Badge|Rectangle|Spike|Helmet/], voz:['Rogue',/Crossbow|Knife|Throwable/], heraldo:['Rogue_Hooded',/Crossbow|Knife|Throwable/], curandera:['Rogue_Hooded',/Crossbow|Knife|Throwable|Cape/], mercader:['Barbarian',/Offhand|Shield|Axe|Hat/], capitan:['Knight',/Offhand|1H_Sword$|Badge|Rectangle|Spike|Round/], maestra:['Rogue',/Crossbow|Knife|Throwable|Cape/]}[u.rol||'lider'];
   Object.assign(u, monigote(traje[0], 'noble', equipo, traje[1])); g.add(u.o);
   if (u.rol==='lider') { u.o.scale.setScalar(0.4); const corona=new THREE.Group();
     pieza(corona, new THREE.CylinderGeometry(0.34,0.3,0.2,8,1,true), 0xffc933, 0,0,0).material=mate(0xffc933);
@@ -722,12 +764,12 @@ function fundarCorte() {
   S.pueblo.mesa = anillo(c.i,3).filter(i=>tiles[i]==='pasto'&&!ocupado.has(i)&&dist(i,c.i)>3).sort((a,b)=>(pos(b)[1]-pos(a)[1]) || Math.abs(pos(a)[0]-x)-Math.abs(pos(b)[0]-x))[0] ?? -1;
   ponerMesa();
   const nombres=[...NOMBRES].sort(()=>Math.random()-0.5);
-  Object.keys(ROLES).forEach((rol,k)=>crearUnidad('noble',0, x-2+k, z+1.8, {rol, nombre:nombres[k]}));
+  ['lider','tesoro','guerra','voz','heraldo'].forEach((rol,k)=>crearUnidad('noble',0, x-2+k, z+1.8, {rol, nombre:nombres[k]}));
   for (let t=1;t<4;t++) { const b=castilloDe(t); if (b) { const [p,q]=pos(b.i); crearUnidad('noble',t,p,q+1.8,{rol:'lider', nombre:'Rey de '+EQUIPOS[t].nombre}); } }
 }
 const noble = rol => unidades.find(u=>u.tipo==='noble'&&u.equipo===0&&u.rol===rol);
 function decir(u, texto, t=4) { if (u) u.dice={texto,t}; }
-function pregonar(texto) { avisa('📯 '+texto); decir(noble('heraldo'), texto.length>34?'¡Oigan todos!':texto, 5); sfx.listo(); }
+function pregonar(texto) { R.cronica('📯 '+texto); avisa('📯 '+texto); decir(noble('heraldo'), texto.length>34?'¡Oigan todos!':texto, 5); sfx.listo(); }
 
 function caminarA(u, dt, x, z, correr, cerca=0.45) {
   const d=Math.hypot(x-u.x,z-u.z);
@@ -760,7 +802,7 @@ function vidaNoble(u, dt) {
   const [x,z]=pos(c.i), p=S.pueblo;
   if (p.alarma[u.equipo] || (u.equipo===0&&p.campana) || (esNoche() && !(u.equipo===0&&p.junta>0))) { if (!u.dentro) entrar(u,dt,c,p.alarma[u.equipo]); return; }
   if (u.dentro) { u.dentro=null; u.x=x+(Math.random()-0.5)*2; u.z=z+1.5; u.celda=celdaEn(u.x,u.z); u.camino=null; }
-  if (u.equipo===0 && p.junta>0 && p.mesa>=0 && u.rol!=='heraldo') {              // junta del gabinete
+  if (u.equipo===0 && p.junta>0 && p.mesa>=0 && ['lider','tesoro','guerra','voz'].includes(u.rol)) {              // junta del gabinete
     const k=['lider','tesoro','guerra','voz'].indexOf(u.rol), a=k*Math.PI/2+Math.PI/4, [mx,mz]=pos(p.mesa), tx=mx+Math.cos(a)*0.66, tz=mz+Math.sin(a)*0.66;
     if (Math.hypot(tx-u.x,tz-u.z)<0.5) { u.x=tx; u.z=tz; u.camino=null; u.giro=Math.atan2(mx-tx,mz-tz); animar(u,'Sit_Chair_Idle'); if (Math.random()<dt*0.12) decir(u, uno(['Propongo que…','No estoy de acuerdo','Las cuentas no dan','El pueblo opina…','Hay que prepararnos','Secundo la idea']), 2.5); }
     else caminarA(u,dt,tx,tz,true);
@@ -771,10 +813,10 @@ function vidaNoble(u, dt) {
   u.ocio=(u.ocio||0)-dt; animar(u,'Idle');
   if (u.ocio<=0) {
     u.ocio=3+Math.random()*6;
-    const sitios={tesoro:['mercado','granja','castillo'], guerra:['cuartel','arqueria','torre','castillo'], voz:['taberna','casa','castillo'], heraldo:['casa','granja','aserradero','mina','castillo'], lider:['castillo','herreria','iglesia','casa','cuartel']}[u.rol];
+    const sitios={tesoro:['mercado','granja','castillo'], guerra:['cuartel','arqueria','torre','castillo'], voz:['taberna','casa','castillo'], heraldo:['casa','granja','aserradero','mina','castillo'], lider:['castillo','herreria','iglesia','casa','cuartel'], curandera:['iglesia','casa'], mercader:['mercado','taberna','puerto'], capitan:['cuartel','torre'], maestra:['herreria','mina']}[u.rol] || ['casa'];
     const obj=uno(edificios.filter(e=>e.equipo===u.equipo&&sitios.includes(e.tipo))) || c;
     const j=uno(anillo(obj.i,1).filter(j=>libre(j,u.equipo))); if (j!==undefined) ir(u,...pos(j));
-    if (u.equipo===0 && Math.random()<0.25) decir(u, uno({lider:['¿Cómo va todo?','Buen trabajo','Cuentan conmigo'], tesoro:['Cuidemos la comida','Falta madera…','Todo anotado'], guerra:['¡Firmes!','Hay que entrenar','Ojo al horizonte'], voz:['La gente comenta…','¿Qué les hace falta?','Hagamos fiesta'], heraldo:['¡Noticias frescas!','¡Oigan, oigan!','Todo en orden']}[u.rol]), 3);
+    if (u.equipo===0 && Math.random()<0.25) if (ROLES[u.rol] && ['lider','tesoro','guerra','voz','heraldo'].includes(u.rol)) decir(u, uno({lider:['¿Cómo va todo?','Buen trabajo','Cuentan conmigo'], tesoro:['Cuidemos la comida','Falta madera…','Todo anotado'], guerra:['¡Firmes!','Hay que entrenar','Ojo al horizonte'], voz:['La gente comenta…','¿Qué les hace falta?','Hagamos fiesta'], heraldo:['¡Noticias frescas!','¡Oigan, oigan!','Todo en orden']}[u.rol]), 3);
   }
 }
 
@@ -827,7 +869,9 @@ function decidir(k) {
 function festejar() { const c=castilloDe(0); if (!c) return; const [x,z]=pos(c.i); for (let k=0;k<60;k++) chispa(x+(Math.random()-0.5)*5, 1+Math.random()*2, z+(Math.random()-0.5)*5, uno([0xffd23f,0xff6a4a,0x6ad0ff,0x8aff8a]), 2, 1.6);
   S.pueblo.fiesta=6; unidades.filter(u=>u.equipo===0&&u.tipo==='aldeano'&&!u.dentro).slice(0,6).forEach(u=>decir(u,'¡Fiesta!',3)); }
 function abrirEleccion() {
-  const p=S.pueblo, gente=unidades.filter(u=>u.equipo===0&&u.tipo==='aldeano'&&u.vida>0&&!u.recluta);
+  const p=S.pueblo;
+  if (S.gob==='Monarquía' && S.heredero && p.apoyo>=25) { const v=noble('lider'); if (v) { v.nombre=S.heredero; S.heredero=null; p.ultimaEleccion=S.tiempo; pregonar(`${v.nombre} hereda el trono`); festejar(); } return; }
+  const gente=unidades.filter(u=>u.equipo===0&&u.tipo==='aldeano'&&u.vida>0&&!u.recluta);
   if (gente.length<3 || p.eleccion || p.alarma[0]) return;
   const nombres=[...NOMBRES].filter(n=>!unidades.some(u=>u.nombre===n)).sort(()=>Math.random()-0.5), rasgos=Object.keys(RASGOS).sort(()=>Math.random()-0.5);
   p.eleccion={t:35, apoyo:-1, cand:[0,1,2].map(k=>({nombre:nombres[k], rasgo:rasgos[k]}))};
@@ -847,7 +891,7 @@ function contarVotos() {
 function panelPueblo() {
   const p=S.pueblo, c=cultura(0), lider=noble('lider'), e=p.eleccion;
   return `<div class="t"><b>🏛️ Mi pueblo</b><div class="barra"><b style="width:${p.apoyo}%"></b></div>Ánimo ${Math.round(p.apoyo)}% · ${p.apoyo>70?'produce 15% más':p.apoyo<35?'produce 20% menos':'trabaja normal'}</div>
-    <div class="t">👑 <b>${lider?lider.nombre:'—'}</b><br>${RASGOS[p.lider.rasgo].n}<br><small>Lo elige la gente cada 3 días, o antes si está muy molesta.</small></div>
+    <div class="t">👑 <b>${lider?lider.nombre:'—'}</b><br>${RASGOS[p.lider.rasgo].n}<br><small>${S.gob}: la gente vota cada ${R.GOBIERNOS[S.gob].cada} días, o antes si está muy molesta.</small></div>
     <div class="t">${c.i} <b>${c.n}</b><br>${c.ayuda}<br><small>Cambia según lo que construyas.</small></div>`
     + boton('consejo','🪑','Reunir al consejo','el gabinete se sienta con el líder') + boton('soltar','↩️','Volver a construir','');
 }
@@ -855,6 +899,7 @@ function tarjeta() {
   const p=S.pueblo, e=p.eleccion; let h='';
   if (e) h=`<b>🗳️ Asamblea del pueblo</b> · ${Math.ceil(e.t)} s<br><small>Puedes apoyar a alguien, pero decide la gente.</small>`+e.cand.map((c,k)=>boton('voto:'+k,'🙋',c.nombre,RASGOS[c.rasgo].n,'',e.apoyo===k)).join('');
   else if (p.asunto!==null && p.junta>0) h=`<b>🪑 Consejo</b> · ${Math.ceil(p.junta)} s<br>${ASUNTOS[p.asunto].t}`+ASUNTOS[p.asunto].o.map((o,k)=>boton('decidir:'+k,'📜',o[0],Object.entries(o[1]).map(([r,v])=>(v>0?'+':'')+v+' '+ICO[r]).join(' ')+` · ánimo ${o[2]>0?'+':''}${o[2]}`)).join('');
+  if (!h) h=R.tarjeta();
   const el=$('tarjeta'); if (el.dataset.h!==h) { el.innerHTML=h; el.dataset.h=h; el.style.display=h?'block':'none'; }
 }
 let rPueblo=0;
@@ -867,18 +912,29 @@ function vidaPueblo(dt) {
   rPueblo+=dt; if (rPueblo<1) return; rPueblo=0;
   // ¿hay enemigos en la ciudad?
   for (let t=0;t<4;t++) { const c=castilloDe(t); if (!c) continue; const [x,z]=pos(c.i);
-    const hay=unidades.some(u=>u.equipo!==t&&esSoldado(u)&&u.vida>0&&Math.hypot(u.x-x,u.z-z)<14);
+    const hay=unidades.some(u=>hostil(t,u.equipo)&&esSoldado(u)&&u.vida>0&&Math.hypot(u.x-x,u.z-z)<14);
     if (t===0 && hay && !p.alarma[0]) { pregonar('¡Enemigos! Todos al Ayuntamiento'); sfx.alarma(); p.junta=0; p.asunto=null; }
     p.alarma[t]=hay; }
   const bienestar=55 + (eq(0).res.comida>100?10:-20) + (poblacion(0)<tope(0)?5:-8) + Math.min(18, edificios.filter(e=>e.equipo===0&&e.listo&&(e.tipo==='taberna'||e.tipo==='iglesia')).reduce((n,e)=>n+(enPuesto(e)?9:3),0))
-    + (cultura(0).k==='festiva'?10:0) + (p.lider.rasgo==='justa'?10:0) - (p.alarma[0]?8:0);
+    + R.bono(0,'animo') + (cultura(0).k==='festiva'?10:0) + (p.lider.rasgo==='justa'?10:0) - (p.alarma[0]?8:0);
   p.apoyo+=Math.sign(bienestar-p.apoyo)*0.25;
   const dia=S.tiempo/DIA;
-  if (!p.eleccion && !esNoche() && ((S.tiempo-p.ultimaEleccion>DIA*3) || (p.apoyo<25 && S.tiempo-p.ultimaEleccion>DIA))) abrirEleccion();
-  if (dia>0.2 && hora()>0.3 && hora()<0.5 && S.tiempo-p.ultimaJunta>DIA*0.8) convocar(false);
+  if (!p.eleccion && !esNoche() && ((S.tiempo-p.ultimaEleccion>DIA*R.GOBIERNOS[S.gob].cada) || (p.apoyo<25 && S.tiempo-p.ultimaEleccion>DIA))) abrirEleccion();
+  if (dia>0.2 && hora()>0.3 && hora()<0.5 && S.tiempo-p.ultimaJunta>DIA*(S.gob==='Consejo de ancianos'?0.5:0.8)) convocar(false);
   // pláticas sueltas
   if (Math.random()<0.25) { const l=unidades.filter(u=>u.equipo===0&&u.tipo==='aldeano'&&!u.dentro&&!u.recluta); if (l.length) decir(uno(l), uno(p.apoyo<35?['Esto va mal…','Queremos otro líder','Tengo hambre']:['Buen día','¡Qué calor!','Ya casi es hora','¿Viste al heraldo?','Se ve buena cosecha']), 2.5); }
 }
+
+function golpearZona(p, atacantes) {
+  const u=uno(atacantes); if (u) { dano(u, p.def/22); const [x,z]=pos(p.i); if (u.acciones) { u.giro=Math.atan2(x-u.x,z-u.z); u.anim=''; animar(u,'1H_Melee_Attack_Slice_Diagonal'); } chispa(x+(Math.random()-0.5)*2,0.6,z+(Math.random()-0.5)*2, 0xff8a2a, 2, 0.8); sfx.choque(u.x,u.z); }
+}
+// Todo lo que la capa de gobierno necesita del motor
+const R = crearReino({THREE, TOTAL, COLS, FILAS, BASES, EQUIPOS, EDIFICIOS, ERAS, ICO, tiles:new Proxy([], {get:(_,k)=>tiles[k]}), reserva, vista:vistaCam, escena, sfx:new Proxy({}, {get:(_,k)=>sfx[k]}),
+  get S(){return S;}, get edificios(){return edificios;}, get unidades(){return unidades;}, get ocupado(){return ocupado;}, get seleccion(){return seleccion;},
+  pos, dist, vecinos, anillo, azar, uno, eq, malla, monigote, pintarCelda, vestir, crearUnidad, castilloDe, esSoldado, esNoche, animo, festejar, pregonar, avisa, boton:(...x)=>boton(...x), costeTexto, falta, fin, seleccionar, enSuelo, golpearZona,
+  visto:i=>visto[i], hostilEq:(a,b)=>hostil(a,b), diaActual:()=>1+Math.floor(S.tiempo/DIA+0.08),
+  revelar(i,radio){ const [x,z]=pos(i); for (let j=0;j<TOTAL;j++) { const [a,b]=pos(j); if ((a-x)**2+(b-z)**2<radio*radio) visto[j]=1; } nieblaSucia=true; miniSucio=true; },
+  irA(i){ [vistaCam.x,vistaCam.z]=pos(i); miniSucio=true; }});
 
 // --- ambiente: luz de la plaza y pájaros ---
 const geoFlama = new THREE.IcosahedronGeometry(0.075,0), matFlama = new THREE.MeshBasicMaterial({color:0xffa630});
@@ -914,7 +970,7 @@ function pensarIA(t) {
   }
   for (const e of edificios) if (e.equipo===t && e.listo && EDIFICIOS[e.tipo].entrena && !e.cola.length && ejercito.length < 8+E.ataques*5) encargar(e, EDIFICIOS[e.tipo].entrena[0]);
   if (S.tiempo>D.primero + (t-1)*140 && S.tiempo>E.proximo && ejercito.length>=5+Math.min(8,E.ataques*3)) {
-    const vivos=[0,1,2,3].filter(k=>k!==t && eq(k).vivo); const blanco = (vivos.includes(0) && (Math.random()<0.45||vivos.length===1)) ? 0 : uno(vivos);
+    const vivos=[0,1,2,3].filter(k=>k!==t && eq(k).vivo && hostil(t,k)); if (!vivos.length) return; const blanco = (vivos.includes(0) && (Math.random()<0.45||vivos.length===1)) ? 0 : uno(vivos);
     const obj=castilloDe(blanco); if (!obj) return;
     const [x,z]=pos(obj.i);
     ejercito.forEach(u=>{ u.orden={tipo:'atacar', x, z}; u.camino=null; });
@@ -925,13 +981,14 @@ function pensarIA(t) {
 
 // ============================ PARTIDA ============================
 function limpiar() {
+  R.crear(); R.cerrar();
   [...unidades].forEach(quitar); edificios.forEach(e=>escena.remove(e.grupo)); edificios=[]; ocupado=new Map();
   proyectiles.forEach(p=>escena.remove(p.m)); particulas.forEach(p=>escena.remove(p.m)); proyectiles=[]; particulas=[]; flotantes=[]; seleccion=[]; colocando=null;
   visto=new Uint8Array(TOTAL); ve=new Uint8Array(TOTAL);
 }
 function nueva(dif) {
   limpiar();
-  S={semilla:1+azar(1e9), dif, tiempo:0, fin:'', equipos:EQUIPOS.map(()=>({res:{comida:250,madera:250,piedra:100,oro:50,hierro:30}, era:1, mejoras:[], vivo:true, paso:0, proximo:0, ataques:0}))};
+  S={...R.estadoInicial(dif), semilla:1+azar(1e9), dif, tiempo:0, fin:'', equipos:EQUIPOS.map(()=>({res:{comida:250,madera:250,piedra:100,oro:50,hierro:30}, era:1, mejoras:[], vivo:true, paso:0, proximo:0, ataques:0}))};
   S.pueblo=nuevoPueblo();
   generarMapa(S.semilla); crearTerreno();
   BASES.forEach((b,t)=>{
@@ -940,14 +997,15 @@ function nueva(dif) {
     for (let k=0;k<2;k++) { const [x,z]=pos(b); crearUnidad('espada',t, x-1+k*2, z+3); }
   });
   fundarCorte();
+  R.nuevaPartida();
   [vistaCam.x, vistaCam.z]=pos(BASES[0]); vistaCam.dist=innerWidth<760?38:24; vistaCam.giro=0;
   nieblaSucia=true; actualizarNiebla(); seleccion=[]; arrancar();
   avisa('Construye con el panel de la derecha. Aserradero junto al bosque, mina junto a las rocas.');
 }
 function guardar() {
   if (!S || S.fin) return;
-  const d={S, visto:btoa(String.fromCharCode(...visto)), edificios:edificios.map(e=>({tipo:e.tipo,equipo:e.equipo,i:e.i,listo:e.listo,avance:e.avance,vida:e.vida,cola:e.cola,cupo:e.cupo,reloj:e.reloj,giro:e.giro,produce:e.produce,reunion:e.reunion,id:e.id})),
-    unidades:unidades.filter(u=>u.vida>0&&!u.recluta).map(u=>({tipo:u.tipo,equipo:u.equipo,x:u.x,z:u.z,vida:u.vida,oficio:u.oficio,orden:u.orden,pref:u.pref,suelto:u.suelto,rol:u.rol,nombre:u.nombre,guardia:u.guardia,patrulla:u.patrulla})), idSig};
+  const d={S, visto:btoa(String.fromCharCode(...visto)), edificios:edificios.map(e=>({tipo:e.tipo,equipo:e.equipo,i:e.i,listo:e.listo,avance:e.avance,vida:e.vida,cola:e.cola,cupo:e.cupo,nivel:e.nivel,cds:e.cds,reloj:e.reloj,giro:e.giro,produce:e.produce,reunion:e.reunion,id:e.id})),
+    unidades:unidades.filter(u=>u.vida>0&&!u.recluta).map(u=>({tipo:u.tipo,equipo:u.equipo,x:u.x,z:u.z,vida:u.vida,oficio:u.oficio,orden:u.orden,pref:u.pref,suelto:u.suelto,rol:u.rol,nombre:u.nombre,guardia:u.guardia,patrulla:u.patrulla,forma:u.forma})), idSig};
   try { localStorage.setItem(CLAVE, JSON.stringify(d)); } catch(err) {}
 }
 function leer() { try { return JSON.parse(localStorage.getItem(CLAVE)); } catch(err) { return null; } }
@@ -955,7 +1013,8 @@ function continuar(d) {
   limpiar(); S=d.S; visto=Uint8Array.from(atob(d.visto), c=>c.charCodeAt(0));
   generarMapa(S.semilla); crearTerreno(); ponerMesa();
   d.edificios.forEach(e=>crearEdificio(e.tipo,e.equipo,e.i,e.listo,e));
-  idSig=d.idSig; d.unidades.forEach(u=>{ const n=crearUnidad(u.tipo,u.equipo,u.x,u.z,{vida:u.vida, oficio:u.oficio, pref:u.pref||'auto', suelto:u.suelto, rol:u.rol, nombre:u.nombre, guardia:u.guardia, patrulla:u.patrulla, orden:u.orden?.tipo==='atacar'?u.orden:null}); n.vida=u.vida; });
+  R.cargarPartida();
+  idSig=d.idSig; d.unidades.forEach(u=>{ const n=crearUnidad(u.tipo,u.equipo,u.x,u.z,{vida:u.vida, oficio:u.oficio, pref:u.pref||'auto', suelto:u.suelto, rol:u.rol, nombre:u.nombre, guardia:u.guardia, patrulla:u.patrulla, forma:u.forma, orden:u.orden?.tipo==='atacar'?u.orden:null}); n.vida=u.vida; });
   [vistaCam.x, vistaCam.z]=pos((castilloDe(0)||{i:BASES[0]}).i); nieblaSucia=true; actualizarNiebla(); arrancar();
 }
 function arrancar() { $('menu').style.display='none'; pausa=false; miniSucio=true; refrescar(); }
@@ -975,19 +1034,21 @@ function avisa(m) { const el=$('aviso'); el.textContent=m; el.style.display='blo
 const boton = (a,i,n,sub,no='',activo=false) => `<button data-a="${a}" class="${no?'no':''}${activo?' on':''}" data-porque="${no}"><i>${i}</i><b>${n}</b><small>${sub}</small></button>`;
 function panel() {
   const E=eq(0), s=seleccion[0];
-  let h='';
+  let h=R.menuArriba();
+  if (s && s.pueblo!==undefined) return h+R.panelPuebloLibre(s.pueblo);
   if (s && s.cuerpo) {
     const d=EDIFICIOS[s.tipo];
     h+=`<div class="t"><b>${d.i} ${d.n}</b> · ${EQUIPOS[s.equipo].nombre}<div class="barra"><b style="width:${Math.max(0,s.vida/s.max*100)}%"></b></div>❤️ ${Math.ceil(s.vida)} / ${Math.round(s.max)}${s.listo?'':` · obra ${Math.round(s.avance*100)}%`}
-      ${d.obreros&&s.listo?`<br>Saca ${ICO[s.produce]} ${s.produce} · ${unidades.filter(u=>u.oficio===s.id&&u.vida>0).length}/${d.obreros} aldeanos`:''}</div>`;
+      ${d.obreros&&s.listo&&s.produce?`<br>Saca ${ICO[s.produce]} ${s.produce} · ${unidades.filter(u=>u.oficio===s.id&&u.vida>0).length}/${d.obreros} aldeanos`:''}</div>`;
     if (s.equipo===0 && s.listo) {
-      if (d.obreros) { const n=unidades.filter(u=>u.oficio===s.id&&u.vida>0).length; h+=`<div class="t">👷 Trabajadores: <b>${n}</b> de ${s.cupo} pedidos (máximo ${d.obreros})<br><small>${s.produce?'Cada uno recolecta':d.entrena?'Entrena 40% más rápido por instructor':s.tipo==='torre'?'Con guardia dispara el doble de rápido':s.tipo==='herreria'?'Forjan las mejoras más rápido':s.tipo==='mercado'?'Cada comerciante trae oro':'Sube el ánimo del pueblo'}</small></div>`+boton('cupo:1','➕','Un trabajador más','',s.cupo>=d.obreros?'Ya está al máximo':'')+boton('cupo:-1','➖','Un trabajador menos','',s.cupo<=0?'Ya no tiene puestos':''); }
-      if (s.cola.length) { const q=s.cola[0]; h+=`<div class="t">En proceso: ${s.cola.map(c=>c==='era'?'✨':(UNIDADES[c]||MEJORAS[c]).i).join(' ')} · ${Math.ceil(duracion(q)-s.reloj)} s<div class="barra"><b style="width:${s.reloj/duracion(q)*100}%"></b></div></div>`; }
-      const ent = s.tipo==='castillo' ? ['aldeano'] : d.entrena||[];
+      if (d.obreros) { const n=unidades.filter(u=>u.oficio===s.id&&u.vida>0).length; h+=`<div class="t">👷 Trabajadores: <b>${n}</b> de ${s.cupo} pedidos (máximo ${R.maxObreros(s)})<br><small>${s.produce?'Cada uno recolecta':d.entrena?'Entrena 40% más rápido por instructor':s.tipo==='torre'?'Con guardia dispara el doble de rápido':s.tipo==='herreria'?'Forjan las mejoras más rápido':s.tipo==='mercado'?'Cada comerciante trae oro':'Sube el ánimo del pueblo'}</small></div>`+boton('cupo:1','➕','Un trabajador más','',s.cupo>=R.maxObreros(s)?'Ya está al máximo':'')+boton('cupo:-1','➖','Un trabajador menos','',s.cupo<=0?'Ya no tiene puestos':''); }
+      if (s.cola.length) { const q=s.cola[0]; h+=`<div class="t">En proceso: ${s.cola.map(c=>c==='era'?'✨':c==='nivel'?'⬆️':(UNIDADES[c]||MEJORAS[c]).i).join(' ')} · ${Math.ceil(duracion(q)-s.reloj)} s<div class="barra"><b style="width:${s.reloj/duracion(q)*100}%"></b></div></div>`; }
+      const ent = s.tipo==='castillo' ? ['aldeano','explorador'] : d.entrena||[];
       ent.forEach(k=>{ const u=UNIDADES[k]; h+=boton('entrenar:'+k,u.i,u.n,costeTexto(u.coste)+' · '+u.t+' s', falta(u.coste)?'Te falta '+falta(u.coste):k==='aldeano'&&poblacion(0)>=tope(0)?'Construye casas para más población':''); });
       if (s.tipo==='castillo' && E.era<3) h+=boton('entrenar:era','✨','Avanzar a '+ERAS[E.era+1], costeTexto(COSTE_ERA[E.era+1]), falta(COSTE_ERA[E.era+1])?'Te falta '+falta(COSTE_ERA[E.era+1]):'');
       Object.entries(MEJORAS).filter(([k,m])=>m.en===s.tipo && !E.mejoras.includes(k)).forEach(([k,m])=>h+=boton('entrenar:'+k,m.i,m.n,m.ayuda+' · '+costeTexto(m.coste), m.era&&E.era<m.era?'Requiere la era '+ERAS[m.era]:falta(m.coste)?'Te falta '+falta(m.coste):''));
       if (ent.length) h+='<div class="t">Clic derecho (o toca) en el mapa para fijar el punto de reunión.</div>';
+      h+=R.panelEdificio(s);
       if (s.tipo!=='castillo') h+=boton('demoler','🧨','Demoler','recuperas la mitad');
     }
     h+=boton('soltar','↩️','Volver a construir','');
@@ -997,7 +1058,7 @@ function panel() {
     const cuenta={}; seleccion.forEach(u=>cuenta[u.tipo]=(cuenta[u.tipo]||0)+1);
     h+=`<div class="t">${Object.entries(cuenta).map(([k,n])=>`${UNIDADES[k].i} ${n} × ${UNIDADES[k].n}`).join('<br>')}<br><small>Clic derecho o toca el destino para mover o atacar.</small></div>`;
     if (seleccion.every(u=>u.tipo==='aldeano')) { const t=seleccion[0].pref; h+='<h3>Asignar tarea</h3>'+[['auto','🔄','Donde haga falta'],['comida','🌾','Sembrar'],['madera','🪓','Talar'],['piedra','🪨','Picar piedra'],['oro','🪙','Sacar oro'],['hierro','⛓️','Sacar hierro'],['construir','🔨','Construir'],['libre','🛋️','Descansar']].map(([k,i,n])=>boton('tarea:'+k,i,n,'','',t===k)).join('')+boton('armas','⚔️','Tomar las armas','se vuelve miliciano · 20 🌽 c/u'); }
-    else if (seleccion.every(esSoldado)) h+='<h3>Órdenes</h3>'+boton('guardia','🛡️','Defender aquí','regresan a este punto')+boton('patrulla','🚶','Patrullar la ciudad','rondan el pueblo')+boton('alpueblo','🧑‍🌾','Volver al pueblo','dejan las armas');
+    else if (seleccion.every(esSoldado)) h+='<h3>Órdenes</h3>'+boton('guardia','🛡️','Defender aquí','regresan a este punto')+boton('patrulla','🚶','Patrullar la ciudad','rondan el pueblo')+boton('alpueblo','🧑‍🌾','Volver al pueblo','dejan las armas')+'<h3>Formación</h3>'+boton('forma:carga','🐎','Carga','más rápidos y pegan más','',s.forma==='carga')+boton('forma:escudos','🛡️','Muro de escudos','aguantan más, caminan lento','',s.forma==='escudos')+boton('forma:linea','🏹','Línea de tiro','arqueros con más alcance','',s.forma==='linea');
     h+=boton('ejercito','🎖️','Todo mi ejército','elegir todos los soldados')+boton('soltar','↩️','Soltar selección','');
   } else if (verPueblo) h+=panelPueblo();
   else {
@@ -1024,7 +1085,8 @@ function refrescar() {
 addEventListener('click', ev => {
   const b=ev.target.closest('[data-a]'); if (!b) return;
   if (b.classList.contains('no')) { avisa(b.dataset.porque); return; }
-  const [a,v]=b.dataset.a.split(':');
+  const [a,v,v2]=b.dataset.a.split(':');
+  if (S && R.boton(a,v,v2)) { refrescar(); return; }
   if (a==='nueva') nueva(v);
   else if (a==='continuar') continuar(leer());
   else if (a==='seguir') arrancar();
@@ -1043,9 +1105,10 @@ addEventListener('click', ev => {
   else if (a==='consejo') convocar(true);
   else if (a==='voto') votar(+v);
   else if (a==='decidir') decidir(+v);
-  else if (a==='cupo') { const e=seleccion[0]; e.cupo=lim(e.cupo+(+v),0,EDIFICIOS[e.tipo].obreros); empleo(0); }
+  else if (a==='cupo') { const e=seleccion[0]; e.cupo=lim(e.cupo+(+v),0,R.maxObreros(e)); empleo(0); }
   else if (a==='tarea') seleccion.forEach(u=>asignar(u,v));
   else if (a==='armas') { const l=[...seleccion].filter(u=>u.tipo==='aldeano'); let n=0; for (const u of l) if (pagar(0,UNIDADES.milicia.coste)) { convertir(u,'milicia'); n++; } if (!n) avisa('Te falta comida para armarlos'); seleccionar([]); }
+  else if (a==='forma') { const q=seleccion[0].forma===v?null:v; seleccion.forEach(u=>u.forma=q); }
   else if (a==='guardia') { seleccion.forEach(u=>{ u.guardia=[u.x,u.z]; u.patrulla=false; u.orden=null; u.camino=null; u.dice={texto:'¡Aquí me quedo!',t:2.5}; }); }
   else if (a==='patrulla') seleccion.forEach(u=>{ u.patrulla=true; u.guardia=null; u.orden=null; u.dice={texto:'De ronda',t:2.5}; });
   else if (a==='alpueblo') { [...seleccion].forEach(u=>convertir(u,'aldeano')); seleccionar([]); }
@@ -1076,19 +1139,21 @@ function tocado(px,py) {
   let mejor=null, d=26;
   for (const u of unidades) { if (u.vida<=0 || !u.grupo.visible || u.recluta) continue; const [a,b,ok]=enPantalla(u.x,0.45,u.z); const k=Math.hypot(a-px,b-py); if (ok&&k<d) { d=k; mejor=u; } }
   if (mejor) return mejor;
+  const pl=R.tocado(px,py); if (pl) return pl;
   for (const alto of [1.2,0.4,0]) { const p=enSuelo(px,py,alto); if (!p) continue; const i=celdaEn(...p), e=ocupado.get(i); if (e && visto[i]) return e; }
   return null;
 }
 function ordenar(px,py) {
   const p=enSuelo(px,py); if (!p) return;
   const obj=tocado(px,py);
+  if (seleccion[0]?.pueblo!==undefined) return;
   if (seleccion[0]?.cuerpo) { const e=seleccion[0]; if (e.equipo===0 && EDIFICIOS[e.tipo].entrena) { e.reunion=p; avisa('Punto de reunión fijado'); for (let k=0;k<14;k++) chispa(p[0],0.2,p[1],0x8affb0,1.4,0.9); } return; }
   const mios=seleccion.filter(u=>u.equipo===0&&u.tipo!=='noble'&&!u.recluta);
   mios.forEach(u=>{ u.guardia=null; u.patrulla=false; u.dentro=null; });
   mios.forEach((u,k)=>{
     u.oficio=null; u.fase=''; u.camino=null;
-    if (obj && obj.equipo!==0) { u.obj=obj; u.orden={tipo:'atacar', x:p[0], z:p[1]}; }
-    else if (obj?.cuerpo && u.tipo==='aldeano' && (!obj.listo || EDIFICIOS[obj.tipo].obreros)) { u.oficio=obj.id; u.suelto=null; u.pref='auto'; u.orden=null; u.obj=null; if (obj.listo) obj.cupo=Math.min(EDIFICIOS[obj.tipo].obreros, Math.max(obj.cupo, unidades.filter(x=>x.oficio===obj.id).length)); }
+    if (obj && obj.pueblo===undefined && obj.equipo!==0) { if (!hostil(0,obj.equipo)) R.guerra(obj.equipo); u.obj=obj; u.orden={tipo:'atacar', x:p[0], z:p[1]}; }
+    else if (obj?.cuerpo && u.tipo==='aldeano' && (!obj.listo || EDIFICIOS[obj.tipo].obreros)) { u.oficio=obj.id; u.suelto=null; u.pref='auto'; u.orden=null; u.obj=null; if (obj.listo) obj.cupo=Math.min(R.maxObreros(obj), Math.max(obj.cupo, unidades.filter(x=>x.oficio===obj.id).length)); }
     else { const ang=k*2.4, r=0.55*Math.sqrt(k); u.obj=null; u.orden={tipo:'ir'}; ir(u, p[0]+Math.cos(ang)*r, p[1]+Math.sin(ang)*r); }
   });
   for (let k=0;k<12;k++) chispa(p[0],0.2,p[1], obj&&obj.equipo!==0?0xff5030:0xffffff, 1.2, 0.6);
@@ -1122,7 +1187,7 @@ function soltarDedo(ev) {
   else if (colocando) construirEn(ev.clientX,ev.clientY);
   else {
     const o=tocado(ev.clientX,ev.clientY);
-    if (a.tactil && seleccion.length && !(o && o.equipo===0 && !(o.cuerpo && seleccion[0].tipo==='aldeano'))) ordenar(ev.clientX,ev.clientY);
+    if (a.tactil && seleccion.length && seleccion[0].pueblo===undefined && !(o && o.equipo===0 && !(o.cuerpo && seleccion[0].tipo==='aldeano'))) ordenar(ev.clientX,ev.clientY);
     else seleccionar(o?[o]:[]);
   }
   refrescar();
@@ -1154,6 +1219,7 @@ function dibujarMini() {
   for (let i=0;i<TOTAL;i++) if (visto[i]) { const [x,z]=pos(i); mc.fillStyle=COLOR_MINI[tiles[i]]; mc.fillRect(x*kx,z*kz,2.2*kx,2*kz); }
   for (const e of edificios) if (visto[e.i]) { const [x,z]=pos(e.i); mc.fillStyle='#'+EQUIPOS[e.equipo].hex.toString(16).padStart(6,'0'); const t=e.tipo==='castillo'?7:4; mc.fillRect(x*kx-t/2,z*kz-t/2,t,t); }
   for (const u of unidades) if (u.vida>0 && (u.equipo===0||ve[u.celda])) { mc.fillStyle=u.equipo?'#ff5a40':'#ffffff'; mc.fillRect(u.x*kx-1,u.z*kz-1,2,2); }
+  R.mini(mc,kx,kz);
   mc.strokeStyle='#fff'; mc.lineWidth=1.5; const w=vistaCam.dist*1.3*kx, h=vistaCam.dist*0.8*kz; mc.strokeRect(vistaCam.x*kx-w/2, vistaCam.z*kz-h/2, w, h);
 }
 mini.addEventListener('pointerdown', ev => { const r=mini.getBoundingClientRect(); vistaCam.x=(ev.clientX-r.left)/r.width*(COLS*2+1); vistaCam.z=(ev.clientY-r.top)/r.height*FILAS*1.732; miniSucio=true; });
@@ -1166,14 +1232,15 @@ function dibujarCapa(dt) {
   c2.textAlign='center'; c2.font='600 12px system-ui'; c2.lineWidth=3; c2.strokeStyle='#000b';
   for (const e of edificios) { if (!visto[e.i]) continue; const [x,z]=pos(e.i);
     if (!e.listo || e.vida<e.max || seleccion[0]===e) vidaBarra(x, e.tipo==='castillo'?4.8:2.3, z, e.listo?e.vida/e.max:e.avance, 46, e.equipo);
-    const texto = !e.listo ? `Construyendo ${Math.round(e.avance*100)}%` : e.cola.length&&e.equipo===0 ? `${e.cola[0]==='era'?'✨':(UNIDADES[e.cola[0]]||MEJORAS[e.cola[0]]).i} ${Math.ceil(duracion(e.cola[0])-e.reloj)}s` : e.tipo==='castillo'&&e.equipo ? EQUIPOS[e.equipo].nombre : '';
+    const texto = !e.listo ? `Construyendo ${Math.round(e.avance*100)}%` : e.cola.length&&e.equipo===0 ? `${e.cola[0]==='era'?'✨':e.cola[0]==='nivel'?'⬆️':(UNIDADES[e.cola[0]]||MEJORAS[e.cola[0]]).i} ${Math.ceil(duracion(e.cola[0])-e.reloj)}s` : e.tipo==='castillo'&&e.equipo ? EQUIPOS[e.equipo].nombre : '';
     if (texto) { const [a,b,ok]=enPantalla(x, e.tipo==='castillo'?5.3:2.7, z); if (ok) { c2.strokeText(texto,a,b); c2.fillStyle='#fff'; c2.fillText(texto,a,b); } } }
   c2.font='600 11px system-ui';
   for (const u of unidades) { if (u.vida<=0 || !u.grupo.visible || (!u.dice && u.tipo!=='noble')) continue; const [a,b,ok]=enPantalla(u.x, u.rol==='lider'?1.3:1.1, u.z); if (!ok) continue;
     if (u.dice) { const w=c2.measureText(u.dice.texto).width+14; c2.fillStyle='#fffbe8ee'; c2.beginPath(); c2.roundRect(a-w/2,b-30,w,19,8); c2.fill(); c2.fillStyle='#2a2016'; c2.fillText(u.dice.texto,a,b-17); }
     if (u.tipo==='noble' && vistaCam.dist<34) { const t=`${ROLES[u.rol].i} ${u.nombre}`; c2.strokeText(t,a,b); c2.fillStyle=u.rol==='lider'?'#ffd86b':'#fff'; c2.fillText(t,a,b); } }
   for (const e of edificios) { const n=e.equipo===0 ? unidades.filter(u=>u.dentro===e.id).length : 0; if (!n) continue; const [x,z]=pos(e.i), [a,b,ok]=enPantalla(x,e.tipo==='castillo'?4.4:2,z); if (ok) { const t=(S.pueblo.alarma[0]?'🛡️ ':'💤 ')+n; c2.strokeText(t,a,b); c2.fillStyle='#cfe4ff'; c2.fillText(t,a,b); } }
-  c2.font='700 14px system-ui';
+  R.capa(c2, enPantalla);
+  c2.font='700 14px system-ui'; c2.textAlign='center';
   for (let k=flotantes.length-1;k>=0;k--) { const f=flotantes[k]; f.t-=dt; if (f.t<=0) { flotantes.splice(k,1); continue; } const [a,b,ok]=enPantalla(f.x, f.y+(1.6-f.t)*0.8, f.z); if (ok) { c2.globalAlpha=Math.min(1,f.t); c2.strokeText(f.texto,a,b); c2.fillStyle='#ffe28a'; c2.fillText(f.texto,a,b); c2.globalAlpha=1; } }
   if (marco) { c2.strokeStyle='#fff'; c2.lineWidth=1.5; c2.fillStyle='#ffffff22'; c2.fillRect(marco.x0,marco.y0,marco.x1-marco.x0,marco.y1-marco.y0); c2.strokeRect(marco.x0,marco.y0,marco.x1-marco.x0,marco.y1-marco.y0); }
 }
@@ -1211,16 +1278,18 @@ function simular(dt) {
   rEmpleo+=dt; if (rEmpleo>1) { rEmpleo=0; for (let t=0;t<4;t++) if (eq(t).vivo) empleo(t); }
   rIA+=dt; if (rIA>2) { rIA=0; for (let t=1;t<4;t++) pensarIA(t); }
   vidaPueblo(dt);
+  S.apoyoRef=S.pueblo.apoyo; R.tick(dt);
   efectos(dt);
 }
 function cuadro(ms) {
   const dt=Math.min((ms-antes)/1000, 0.1); antes=ms;
   if (S) {
     teclado(dt);
-    const corre = !pausa && !S.fin;
+    const corre = !pausa && !S.fin && !R.sala;
     const pasos = corre ? velocidad : 0;
     for (let k=0;k<pasos;k++) simular(Math.min(dt,0.05));
     for (const u of unidades) moverModelo(u, dt*pasos, ms/1000);
+    R.animarPueblos(dt*pasos, S.tiempo);
     rNiebla+=dt; if (rNiebla>0.5) { rNiebla=0; actualizarNiebla(); if (Math.random()<0.15) sfx.pajaros(); }
     // Amanecer, día, atardecer y noche
     const h=hora(), dia=lim(Math.min((h-0.0)/0.08, (0.76-h)/0.1), 0, 1), ocaso=lim(1-Math.abs(h-0.69)/0.09,0,1);
@@ -1232,7 +1301,7 @@ function cuadro(ms) {
     escena.fog.near=vistaCam.dist*2.2; escena.fog.far=vistaCam.dist*4.5+40;
     for (const n of nubes) { n.position.x+=dt*0.5; if (n.position.x>COLS*2+10) n.position.x=-10; }
     marcar(); ponerCamara(); camara.updateMatrixWorld(); render.render(escena,camara); dibujarCapa(dt*Math.max(1,pasos));
-    rUI+=dt; if (rUI>0.25) { rUI=0; refrescar(); tarjeta(); }
+    rUI+=dt; if (rUI>0.25) { rUI=0; refrescar(); tarjeta(); R.pintar(); }
     rMini+=dt; if (rMini>0.5||miniSucio) { rMini=0; miniSucio=false; dibujarMini(); }
     rGuardar+=dt; if (rGuardar>15) { rGuardar=0; guardar(); }
   }
@@ -1241,4 +1310,4 @@ function cuadro(ms) {
 addEventListener('pagehide', guardar);
 cargar().then(()=>{ menu(); requestAnimationFrame(cuadro); window.__listo=true; }).catch(err=>{ $('menucuerpo').innerHTML='No se pudo cargar el mundo: '+err.message; console.error(err); });
 // Acceso para pruebas
-window.juego = {convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};
+window.juego = {R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};

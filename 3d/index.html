@@ -31,7 +31,19 @@
   #menu .caja{background:#211a11;border:2px solid #c9a24b;border-radius:16px;padding:18px;width:min(520px,100%);max-height:100%;overflow:auto}
   #menu h1{margin:0 0 4px;color:#ffd86b;font-size:30px}
   #tarjeta{position:fixed;top:104px;left:8px;width:290px;display:none;background:#2a2016f5;border:2px solid #e8c46a;border-radius:12px;padding:10px;line-height:1.45}
+  .fila{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  .fila button{display:block;text-align:center;padding:5px 2px;font-size:19px}.fila small{display:block;font-size:10px}
+  #sala{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000a;z-index:4;padding:10px}
+  #sala .caja{background:#211a11;border:2px solid #c9a24b;border-radius:16px;padding:14px;width:min(1000px,100%);max-height:100%;overflow:auto}
+  #sala h2{margin:4px 0;color:#ffd86b}
+  #sala button{display:block;text-align:center}
+  #sala button b,#sala button small,#sala button .barra{display:block}
+  #sala button.cerrar{width:auto;margin-left:auto;position:sticky;top:0;z-index:2}
+  .ramas{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+  .flecha{text-align:center;color:#c9a24b;font-size:10px;margin:-4px 0 2px}
   @media (max-width:760px){
+    .ramas{grid-template-columns:repeat(2,1fr)}
     #tarjeta{width:auto;right:8px;top:112px;max-height:42%;overflow:auto}
     #lado{top:auto;left:8px;width:auto;height:36%;right:8px}
     #mini{width:116px;height:100px;bottom:calc(36% + 14px)}
@@ -51,7 +63,8 @@
 <div id="lado"></div>
 <canvas id="mini" width="220" height="190"></canvas>
 <div id="controles"></div>
+<div id="sala"></div>
 <div id="menu"><div class="caja"><h1>🏰 Reino 3D</h1><div id="menucuerpo">Cargando el mundo…</div></div></div>
-<script type="module" src="./juego.js?v=3"></script>
+<script type="module" src="./juego.js?v=4"></script>
 </body>
 </html>
