@@ -4,11 +4,11 @@
 // ============================================================================
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {persona, cargarFiguras} from './figuras.js?v=1';
-import {material, crearGeometrias, modeloEdificio, modeloComplejo, crearSuelo, crearFronteras, CULTURAS_ARQ} from './realista.js?v=6';
+import {persona, cargarFiguras} from './figuras.js?v=2';
+import {material, crearGeometrias, modeloEdificio, modeloComplejo, crearSuelo, crearFronteras, CULTURAS_ARQ} from './realista.js?v=7';
 import {crearSociedad} from './sociedad.js?v=4';
-import {crearMundo2, PERSONALIDADES} from './mundo2.js?v=5';
-import {crearReino, EDIFICIOS_EXTRA, UNIDADES_EXTRA, INFLUYENTES} from './reino.js?v=6';
+import {crearMundo2, PERSONALIDADES} from './mundo2.js?v=6';
+import {crearReino, EDIFICIOS_EXTRA, UNIDADES_EXTRA, INFLUYENTES} from './reino.js?v=7';
 
 // ============================ DATOS ============================
 const COLS = 72, FILAS = 72, TOTAL = COLS * FILAS, CLAVE = 'reino3d-v3', DIA = 240;
@@ -24,6 +24,7 @@ const ERAS = ['', 'Aldea', 'Villa', 'Reino'];
 const COSTE_ERA = {2:{comida:300, madera:200}, 3:{comida:600, oro:250, piedra:200}};
 const EDIFICIOS = {
   castillo:  {n:'Ayuntamiento', i:'🏰', modelo:'castle', escala:1.15, vida:2200, pob:10, era:1, t:60, coste:{madera:400,piedra:300}},
+  escuela:   {n:'Escuela', i:'🏫', modelo:'school', vida:600, era:1, t:20, coste:{madera:120,piedra:40}, obreros:1, gente:14, ayuda:'estudia para abrir más edificios'},
   taberna:   {n:'Taberna', i:'🍺', modelo:'tavern', vida:450, era:1, t:14, coste:{madera:90}, obreros:1, ayuda:'ánimo y cultura del pueblo'},
   casa:      {n:'Casa', i:'🏠', modelo:'home_A', vida:300, pob:6, era:1, t:10, coste:{madera:40}, ayuda:'+6 de población'},
   granja:    {n:'Granja', i:'🌾', modelo:'windmill', vida:350, era:1, t:12, coste:{madera:60}, obreros:3, produce:'comida', ayuda:'3 campesinos, comida'},
@@ -44,10 +45,10 @@ const UNIDADES = {
   caravana:  {n:'Caravana', i:'🐴', vida:110, dano:0, alcance:1, vel:1.7, cad:9, t:1, vista:8, coste:{}},
   noble:     {n:'Consejo', i:'👑', vida:500, dano:0, alcance:1, vel:2.2, cad:9, t:1, vista:6, coste:{}},
   aldeano:   {n:'Aldeano', i:'🧑‍🌾', vida:45, dano:3, alcance:1.1, vel:2.1, cad:1.2, t:8, vista:6, coste:{comida:50}},
-  espada:    {n:'Espadachín', i:'🗡️', vida:130, dano:13, alcance:1.2, vel:2.2, cad:1.1, t:10, vista:7, coste:{comida:60,hierro:10}, fuerte:{caballero:1.7}},
+  espada:    {n:'Espadachín', i:'🗡️', vida:130, dano:13, alcance:1.2, vel:2.2, cad:1.1, t:10, vista:7, coste:{comida:60}, fuerte:{caballero:1.7}},
   arquero:   {n:'Arquero', i:'🏹', vida:75, dano:10, alcance:7, vel:2.3, cad:1.5, t:10, vista:9, coste:{comida:40,madera:40}, fuerte:{espada:1.5}},
-  caballero: {n:'Caballero', i:'🐎', vida:220, dano:19, alcance:1.5, vel:4, cad:1.2, t:16, vista:9, coste:{comida:100,oro:40,hierro:30}, fuerte:{arquero:1.9,catapulta:2.5}},
-  catapulta: {n:'Catapulta', i:'🪨', vida:170, dano:45, alcance:11, vel:1.1, cad:4, t:26, vista:11, coste:{madera:200,hierro:60,oro:50}, edificios:4}
+  caballero: {n:'Caballero', i:'🐎', vida:220, dano:19, alcance:1.5, vel:4, cad:1.2, t:16, vista:9, coste:{comida:100,oro:30}, fuerte:{arquero:1.9,catapulta:2.5}},
+  catapulta: {n:'Catapulta', i:'🪨', vida:170, dano:45, alcance:11, vel:1.1, cad:4, t:26, vista:11, coste:{madera:200,oro:60}, edificios:4}
 };
 Object.assign(EDIFICIOS, EDIFICIOS_EXTRA); Object.assign(UNIDADES, UNIDADES_EXTRA);
 Object.assign(EDIFICIOS, {
@@ -56,6 +57,7 @@ Object.assign(EDIFICIOS, {
 });
 EDIFICIOS.herreria.era=1; EDIFICIOS.herreria.ayuda='forja armas y mejoras';
 const reserva = new Set(), caminos = new Set();
+const BASICOS = ['casa','granja','aserradero','mina','escuela'];
 const CATS = {pueblo:['🏘️ Pueblo',[]], economia:['🌾 Economía',['granja','aserradero','mina','mercado','panaderia','puerto']], militar:['⚔️ Militar',['cuartel','arqueria','establo','taller','torre','muralla','herreria']]};
 const catDe = t => CATS.economia[1].includes(t)?'economia':CATS.militar[1].includes(t)?'militar':'pueblo';
 let cat='pueblo', ajustes=false, verConsejo=false, trazando=null;
@@ -90,14 +92,14 @@ function trazarCaminos() {
 const MEJORAS = {
   herramientas:{en:'castillo', n:'Herramientas', i:'🔨', ayuda:'aldeanos +30% rendimiento', coste:{comida:150,madera:100}},
   murosaltos:  {en:'castillo', n:'Cimientos', i:'🏛️', ayuda:'edificios +25% resistencia', coste:{piedra:200}, era:2},
-  espadas:     {en:'herreria', n:'Espadas de acero', i:'⚔️', ayuda:'espadas y caballeros +25% daño', coste:{hierro:100,oro:60}},
-  armaduras:   {en:'herreria', n:'Armaduras', i:'🛡️', ayuda:'soldados +25% vida', coste:{hierro:150,oro:80}},
-  flechas:     {en:'herreria', n:'Puntas de hierro', i:'🏹', ayuda:'arqueros y torres +30% daño', coste:{hierro:80,madera:120}}
+  espadas:     {en:'herreria', n:'Espadas de acero', i:'⚔️', ayuda:'espadas y caballeros +25% daño', coste:{hierro:60,oro:40}},
+  armaduras:   {en:'herreria', n:'Armaduras', i:'🛡️', ayuda:'soldados +25% vida', coste:{hierro:80,oro:50}},
+  flechas:     {en:'herreria', n:'Puntas de hierro', i:'🏹', ayuda:'arqueros y torres +30% daño', coste:{hierro:40,madera:100}}
 };
 const DIFS = {
-  Tranquilo:{primero:900, cada:270, extra:0.8, i:'🌤️', nota:'construye en paz'},
-  Normal:   {primero:540, cada:190, extra:1,   i:'⚔️', nota:'te van a buscar'},
-  Brutal:   {primero:330, cada:130, extra:1.4, i:'🔥', nota:'sin piedad'}
+  Tranquilo:{primero:2400, cada:420, extra:0.8, i:'🌤️', nota:'construye en paz'},
+  Normal:   {primero:1500, cada:330, extra:1,   i:'⚔️', nota:'te van a buscar'},
+  Brutal:   {primero:720, cada:210, extra:1.4, i:'🔥', nota:'sin piedad'}
 };
 
 // ============================ ESTADO ============================
@@ -130,7 +132,7 @@ const partesDe = e => { const [x,z]=sitio(e); return (e.partes||[[0,0]]).map(([a
 const modulos = e => Math.max(1, (e.partes?.length||1) - (e.anexo!==undefined?1:0));
 const distLote = (e,x,z) => Math.min(...partesDe(e).map(([a,b])=>Math.max(Math.abs(a-x),Math.abs(b-z)))) - radioDe(e.tipo);
 const COMBINABLE = t => !['castillo','maravilla','muralla','puerto'].includes(t);
-const APODOS = {casa:['Casona','Palacete','Vecindad'], granja:['Hacienda','Gran hacienda','Latifundio'], mercado:['Plaza de mercado','Gran bazar','Lonja'], cuartel:['Cuartel mayor','Fortín','Ciudadela'], herreria:['Gran forja','Fundición','Arsenal']};
+const APODOS = {escuela:['Academia','Universidad','Gran universidad'], casa:['Casona','Palacete','Vecindad'], granja:['Hacienda','Gran hacienda','Latifundio'], mercado:['Plaza de mercado','Gran bazar','Lonja'], cuartel:['Cuartel mayor','Fortín','Ciudadela'], herreria:['Gran forja','Fundición','Arsenal']};
 const nombreDe = e => { const m=e.partes?.length||1; return m>1 ? (APODOS[e.tipo]?.[m-2] || `${EDIFICIOS[e.tipo].n} ×${m}`) : EDIFICIOS[e.tipo].n; };
 // vecindad: edificios pegados que se ayudan entre sí
 const VECINDAD = [
@@ -212,9 +214,8 @@ function uno3(al,a) { return a[(al()*a.length)|0]; }
 // ============================ ESCENA ============================
 const lienzo = $('vista'), capa = $('capa'), c2 = capa.getContext('2d');
 const render = new THREE.WebGLRenderer({canvas:lienzo, antialias:true, powerPreference:'high-performance'});
-render.setPixelRatio(Math.min(devicePixelRatio, 2));
 render.toneMapping = THREE.ACESFilmicToneMapping; render.toneMappingExposure = 1.05;
-render.shadowMap.enabled = true; render.shadowMap.type = THREE.PCFSoftShadowMap;
+render.shadowMap.enabled = true; render.shadowMap.autoUpdate = false; render.shadowMap.type = THREE.PCFSoftShadowMap;
 const escena = new THREE.Scene(); escena.background = new THREE.Color(0x8fc4e8); escena.fog = new THREE.Fog(0x8fc4e8, 60, 130);
 const camara = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
 const vistaCam = {x:0, z:0, dist:28, giro:0};
@@ -226,7 +227,17 @@ escena.add(sol, sol.target);
 const MOVIL = matchMedia('(pointer:coarse)').matches || /[?&]movil/.test(location.search);
 let girado=false;
 const W = () => girado ? innerHeight : innerWidth, H = () => girado ? innerWidth : innerHeight;
-if (MOVIL) document.body.classList.add('movil');
+if (MOVIL) { document.body.classList.add('movil'); sol.shadow.mapSize.set(1024,1024); }
+// la nitidez baja sola si el equipo no da, y vuelve a subir cuando le sobra
+const NITIDEZ_MAX = Math.min(devicePixelRatio, MOVIL?1.5:2);
+let nitidez=NITIDEZ_MAX, cuadros=0, tMedida=0, nCuadro=0;
+render.setPixelRatio(nitidez);
+function medirFluidez(ms) {
+  cuadros++; if (!tMedida) tMedida=ms; if (ms-tMedida<3000) return;
+  const fps=cuadros*1000/(ms-tMedida); cuadros=0; tMedida=ms; if (!alta || document.hidden) return;
+  const n = fps<30 ? Math.max(0.85, nitidez-0.25) : fps>55 ? Math.min(NITIDEZ_MAX, nitidez+0.25) : nitidez;
+  if (n!==nitidez) { nitidez=n; render.setPixelRatio(n); medir(); }
+}
 function medir() {
   // si el teléfono está vertical, todo el juego se gira 90° y el alto pasa a ser el ancho
   girado = MOVIL && innerHeight>innerWidth; const b=document.body;
@@ -254,7 +265,7 @@ function ponerCamara() {
 let geo = {};
 async function cargar() {
   await new Promise(ok=>setTimeout(ok,30));    // deja pintar el menú antes de modelar
-  await cargarFiguras((n,t)=>{ $('menucuerpo').innerHTML=`Vistiendo a tu gente… ${Math.round(n*100/t)}%`; });
+  await cargarFiguras((n,t)=>{ $('menucuerpo').innerHTML=`<div class="mcarga"><p>Vistiendo a tu gente… ${Math.round(n*100/t)}%</p><u><s style="width:${n*100/t}%"></s></u></div>`; });
   geo = crearGeometrias();
   crearDetalle();
 }
@@ -306,8 +317,8 @@ function crearAgua() {
 }
 let alta = true;
 function calidad(v) {
-  alta=v; render.setPixelRatio(v?Math.min(devicePixelRatio,2):1); sol.castShadow=v; medir();
-  for (const n of ['mata','flor','arbusto','piedrita']) if (inst[n]) inst[n].visible=v;
+  alta=v; render.setPixelRatio(v?nitidez:1); sol.castShadow=v; medir();
+  for (const m of Object.values(inst)) if (['mata','flor','arbusto','piedrita'].includes(m.nombre)) m.visible=v;
 }
 
 // ============================ TERRENO ============================
@@ -318,7 +329,7 @@ function crearTerreno() {
   suelo3d=null;
   grupoMapa = new THREE.Group(); escena.add(grupoMapa); inst = {}; ranura = Array.from({length:TOTAL},()=>[]);
   const listas = {}, al = dado(S.semilla+5), manchas = ruidoCon(S.semilla+21);
-  const poner = (nombre, i, dx, dz, y, esc, giro, tinte) => (listas[nombre] = listas[nombre]||[]).push({i,dx,dz,y,esc,giro,tinte});
+  const poner = (nombre, i, dx, dz, y, esc, giro, tinte) => { const [a,b]=pos(i), k=nombre+'|'+((a/16)|0)+'_'+((b/16)|0); (listas[k] = listas[k]||[]).push({i,dx,dz,y,esc,giro,tinte}); };
   for (let i=0;i<TOTAL;i++) {
     const t=tiles[i], v=0.9+al()*0.16;
     if (t==='puente') { const lado=[0,1,2].find(k=>{ const [a,b]=pos(i), j=celdaEn(a+Math.cos(k*Math.PI/3)*2, b+Math.sin(k*Math.PI/3)*2), h=celdaEn(a-Math.cos(k*Math.PI/3)*2, b-Math.sin(k*Math.PI/3)*2); return !['agua','monte','puente'].includes(tiles[j]) && !['agua','monte','puente'].includes(tiles[h]); }) ?? 0; poner('puente',i,0,0,0,1,-lado*Math.PI/3,[1,1,1]); continue; }
@@ -335,11 +346,12 @@ function crearTerreno() {
       ['rock_single_A','rock_single_B','rock_single_D'].forEach((n,k)=>poner(n,i,Math.cos(k*2.1)*0.45,Math.sin(k*2.1)*0.45,0,1.5+al()*0.6,al()*6,tn)); }
     else if (al()<0.035) poner(al()<0.5?'tree_single_A':'tree_single_B',i,al()-0.5,al()-0.5,0,0.8+al()*0.4,al()*6,[1,1,1]);
   }
-  for (const [n,l] of Object.entries(listas)) {
-    if (!geo[n]) continue;
-    const m = new THREE.InstancedMesh(geo[n], matDe[n]||material, l.length); m.receiveShadow=true; m.castShadow = !['mata','flor','piedrita'].includes(n); m.frustumCulled=false; if (['mata','flor','arbusto','piedrita'].includes(n)) m.visible=alta;
-    l.forEach((o,k) => ranura[o.i].push({m:n, k, ...o}));
-    inst[n]=m; grupoMapa.add(m);
+  for (const [clave,l] of Object.entries(listas)) {
+    const n=clave.split('|')[0]; if (!geo[n]) continue;
+    const chico=['mata','flor','arbusto','piedrita'].includes(n);
+    const m = new THREE.InstancedMesh(geo[n], matDe[n]||material, l.length); m.receiveShadow=true; m.castShadow = !['mata','flor','piedrita'].includes(n); m.nombre=n; if (chico) m.visible=alta;
+    l.forEach((o,k) => ranura[o.i].push({m:clave, n, k, ...o}));
+    inst[clave]=m; grupoMapa.add(m);
   }
   suelo3d=crearSuelo({tiles, celdaEn, ocupado:()=>ocupado, ruido:ruidoCon(S.semilla+77), COLS, FILAS, altura, pisado}); grupoMapa.add(suelo3d.malla);
   crearAgua();
@@ -349,6 +361,7 @@ function crearTerreno() {
   nubes = [];
   nieblaSucia = true;
   for (let i=0;i<TOTAL;i++) pintarCelda(i);
+  for (const m of Object.values(inst)) { m.computeBoundingSphere(); m.boundingSphere.radius+=3; }
 }
 let nubes = [], olasMar=null;
 // Lo no explorado se ve oscuro y sin detalle; los edificios ocultan la decoración de su casilla
@@ -358,7 +371,7 @@ function pintarCelda(i, repintarSuelo) {
   if (superficie && ranAgua.has(i)) { const a=superficie.geometry.attributes.color, b=!visto[i]?0.13:(ve[i]?1:0.6); for (const k of ranAgua.get(i)) a.setXYZ(k,b,b,b); a.needsUpdate=true; }
   for (const o of ranura[i]) {
     const base = o.m.startsWith('hex_'), m=inst[o.m]; if (!m) continue;
-    const gone = (o.m==='puente' && tiles[i]!=='puente') || (/^(trees_|arbusto)/.test(o.m) && S?.soc?.talado[i]) || (/^(trees_|arbusto)/.test(o.m) && S?.soc?.plantones.some(p=>p.i===i));
+    const gone = (o.n==='puente' && tiles[i]!=='puente') || (/^(trees_|arbusto)/.test(o.m) && S?.soc?.talado[i]) || (/^(trees_|arbusto)/.test(o.m) && S?.soc?.plantones.some(p=>p.i===i));
     const bajo = !base && tapado(pos(i)[0]+o.dx, pos(i)[1]+o.dz);
     const esc = base ? 1 : (visible && !tapada && !gone && !bajo ? o.esc : 0);
     M4.compose(V.set(x+o.dx, o.y+altura(x+o.dx,z+o.dz), z+o.dz), Q.setFromAxisAngle(Y,o.giro), E.setScalar(esc)); m.setMatrixAt(o.k, M4);
@@ -389,7 +402,8 @@ const costeTexto = c => Object.entries(c).map(([k,v])=>v+' '+ICO[k]).join(' ');
 const castilloDe = e => edificios.find(b => b.equipo===e && b.tipo==='castillo' && b.listo);
 function porQueNo(equipo, tipo, i, x, z, op={}) {
   const d=EDIFICIOS[tipo];
-  if (eq(equipo).era < d.era) return `Requiere la era ${ERAS[d.era]}`;
+  if (equipo===0) { const no=R.falta(tipo); if (no) return no; if (d.gente && !S.libre && poblacion(0)<d.gente) return `Junta ${d.gente} habitantes (tienes ${poblacion(0)})`; }
+  else if (eq(equipo).era < d.era) return `Requiere la era ${ERAS[d.era]}`;
   if (tipo==='puerto' && equipo===0 && !R.tiene('navegacion')) return 'Investiga Navegación';
   if (d.requiere && !edificios.some(b=>b.equipo===equipo&&b.tipo===d.requiere&&b.listo)) return `Primero construye: ${EDIFICIOS[d.requiere].n}`;
   if (i===undefined) return '';
@@ -856,7 +870,7 @@ function moverModelo(u, dt, t) {
   if (u.carro) { if (anda) { u.carro.ruedas.forEach(w=>w.rotation.x+=dt*5); u.carro.mula.patas.forEach((p,k)=>{ const f=t*8+[0,Math.PI,Math.PI,0][k]; p.rotation.x=Math.sin(f)*0.45; p.rodilla.rotation.x=Math.max(0,Math.cos(f))*0.7; }); } else u.carro.mula.patas.forEach(p=>{ p.rotation.x=0; p.rodilla.rotation.x=0; }); }
   if (u.maquina) { if (anda) u.maquina.ruedas.forEach(r=>r.rotation.x+=dt*6); u.maquina.brazo.rotation.x = u.golpe>0 ? (u.golpe>0.45?(0.8-u.golpe)*4.4:u.golpe*3.4) : 0; }
   g.visible = !u.dentro && (u.equipo===0 || !!ve[u.celda]);
-  if (g.visible && u.mixer) u.mixer.update(dt);
+  if (g.visible && u.mixer && Math.hypot(u.x-vistaCam.x, u.z-vistaCam.z) < vistaCam.dist*1.4+6) u.mixer.update(dt);
 }
 
 // ============================ EDIFICIOS: producción, torres, iglesia ============================
@@ -871,11 +885,10 @@ function encargar(e, que) {
   if (MEJORAS[que] && edificios.some(b=>b.equipo===e.equipo&&b.cola.includes(que))) return 'Ya está en camino';
   let voluntario=null;
   const armado = e.equipo===0 && ['espada','arquero','caballero'].includes(que);
-  if (armado && N.armas()<1) return 'No hay armas: la herrería las forja con hierro y madera';
   if (UNIDADES[que] && que!=='aldeano' && que!=='barco') { voluntario=buscarVoluntario(e); if (!voluntario) return 'No hay aldeanos para reclutar: forma más en el Ayuntamiento'; }
   if (!pagar(e.equipo,coste)) return 'No te alcanza';
   if (voluntario) { Object.assign(voluntario, {recluta:e.id, oficio:null, suelto:null, fase:'', orden:null, camino:null, dentro:null}); voluntario.dice={texto:'¡Me enlisto!', t:3}; seleccion=seleccion.filter(x=>x!==voluntario); if (voluntario.marca) voluntario.marca.visible=false; }
-  if (armado) N.gastarArma();
+  if (armado && N.armas()>=1) { N.gastarArma(); if (!e.cola.length) e.reloj=3; }   // con armas guardadas entrena más rápido
   e.cola.push(que); return '';
 }
 const duracion = que => que==='nivel' ? 25 : que==='era' ? 40 : UNIDADES[que] ? UNIDADES[que].t : 30;
@@ -1239,7 +1252,7 @@ const M = crearMundo2({sitio, get S(){return S;}, get unidades(){return unidades
   hay:tipo=>edificios.some(e=>e.equipo===0&&e.tipo===tipo), viendoGente:()=>verGente,
   modulosMax:()=>Math.max(1,...edificios.filter(e=>e.equipo===0&&e.listo).map(modulos)), vecindades:()=>edificios.filter(e=>e.equipo===0&&e.listo&&bonosDe(e).length).length,
   cuadrosVia:()=>S.vias?.length||0, nivelMax:()=>Math.max(1,...edificios.filter(e=>e.equipo===0&&e.listo).map(e=>e.nivel)), habitantes:()=>poblacion(0), soldados:()=>unidades.filter(u=>u.equipo===0&&u.vida>0&&esSoldado(u)).length,
-  alarma:()=>sfx.alarma(), irA:i=>{ [vistaCam.x,vistaCam.z]=pos(i); miniSucio=true; }, nevar:v=>suelo3d&&suelo3d.nevar(v)});
+  avances:()=>S.tech.length, alarma:()=>sfx.alarma(), irA:i=>{ [vistaCam.x,vistaCam.z]=pos(i); miniSucio=true; }, nevar:v=>suelo3d&&suelo3d.nevar(v)});
 
 const N = crearSociedad({sitio, vecBono, modulos, dip:t=>S.dip[t], get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, get ocupado(){return ocupado;}, get seleccion(){return seleccion;},
   EQUIPOS, BASES, TOTAL, pos, dist, vecinos, anillo, azar, celdaEn, altura, escena, malla, tiles:new Proxy([], {get:(_,k)=>tiles[k], set:(_,k,v)=>{ tiles[k]=v; return true; }}),
@@ -1301,13 +1314,14 @@ function pensarIA(t) {
     else if (construirIA(t,paso) || porQueNo(t,paso)) E.paso++;
   }
   for (const e of edificios) if (e.equipo===t && e.listo && EDIFICIOS[e.tipo].entrena && !e.cola.length && ejercito.length < 8+E.ataques*5+(PERSONALIDADES[E.perso]?.tropa||0)) encargar(e, EDIFICIOS[e.tipo].entrena[0]);
-  if (S.tiempo>D.primero + (t-1)*140 && S.tiempo>E.proximo && ejercito.length>=5+Math.min(8,E.ataques*3)) {
+  if (S.tiempo>D.primero + (t-1)*240 && S.tiempo>E.proximo && ejercito.length>=5+Math.min(8,E.ataques*3)) {
     const vivos=[0,1,2,3].filter(k=>k!==t && eq(k).vivo && hostil(t,k)); if (!vivos.length) return; const blanco = (vivos.includes(0) && (Math.random()<0.45||vivos.length===1)) ? 0 : uno(vivos);
     const obj=castilloDe(blanco); if (!obj) return;
     const [x,z]=sitio(obj);
-    ejercito.forEach(u=>{ u.orden={tipo:'atacar', x, z}; u.camino=null; });
+    const oleada=ejercito.slice(0, 4+E.ataques*3);
+    oleada.forEach(u=>{ u.orden={tipo:'atacar', x, z}; u.camino=null; });
     E.proximo=S.tiempo+D.cada*(PERSONALIDADES[E.perso]?.cada||1); E.ataques++;
-    if (blanco===0) { avisa(`⚠️ ${EQUIPOS[t].nombre} marcha contra ti con ${ejercito.length} soldados`); sfx.alarma(); }
+    if (blanco===0) { avisa(`⚠️ ${EQUIPOS[t].nombre} marcha contra ti con ${oleada.length} soldados`); sfx.alarma(); }
   }
 }
 
@@ -1320,7 +1334,7 @@ function limpiar() {
 }
 function nueva(dif) {
   limpiar();
-  S={...R.estadoInicial(dif), rios:1, relieve:1, estilo:estiloElegido, estilos:[estiloElegido, ...Object.keys(CULTURAS_ARQ).filter(k=>k!==estiloElegido).sort(()=>Math.random()-0.5).slice(0,3)], semilla:1+azar(1e9), dif, tiempo:0, fin:'', equipos:EQUIPOS.map(()=>({res:{comida:250,madera:250,piedra:100,oro:50,hierro:30}, era:1, mejoras:[], vivo:true, paso:0, proximo:0, ataques:0}))};
+  S={...R.estadoInicial(dif), rios:1, relieve:1, estilo:estiloElegido, estilos:[estiloElegido, ...Object.keys(CULTURAS_ARQ).filter(k=>k!==estiloElegido).sort(()=>Math.random()-0.5).slice(0,3)], semilla:1+azar(1e9), dif, tiempo:0, fin:'', paz:DIFS[dif].primero, progreso:1, equipos:EQUIPOS.map(()=>({res:{comida:250,madera:250,piedra:100,oro:50,hierro:30}, era:1, mejoras:[], vivo:true, paso:0, proximo:0, ataques:0}))};
   S.equipos[4]={res:{comida:0,madera:0,piedra:0,oro:0,hierro:0}, era:1, mejoras:[], vivo:false, paso:0, proximo:0, ataques:0};
   S.pueblo=nuevoPueblo();
   generarMapa(S.semilla, S.rios); crearTerreno();
@@ -1334,7 +1348,7 @@ function nueva(dif) {
   M.nuevaPartida(); N.nuevaPartida(); firmaTerritorio='';
   [vistaCam.x, vistaCam.z]=pos(BASES[0]); vistaCam.dist=MOVIL?22:W()<760?38:24; vistaCam.giro=0;
   nieblaSucia=true; actualizarNiebla(); seleccion=[]; arrancar();
-  avisa('Construye con el panel de la derecha. Aserradero junto al bosque, mina junto a las rocas.');
+  avisa('Tu aldea empieza: casas, granja, aserradero y mina. Hay paz por un buen rato.');
 }
 function guardar() {
   if (!S || S.fin) return;
@@ -1344,7 +1358,7 @@ function guardar() {
 }
 function leer() { try { return JSON.parse(localStorage.getItem(CLAVE)); } catch(err) { return null; } }
 function continuar(d) {
-  limpiar(); S=d.S; S.equipos[4]=S.equipos[4]||{res:{}, era:1, mejoras:[], vivo:false}; visto=Uint8Array.from(atob(d.visto), c=>c.charCodeAt(0));
+  limpiar(); S=d.S; if (!S.progreso) S.libre=true; S.equipos[4]=S.equipos[4]||{res:{}, era:1, mejoras:[], vivo:false}; visto=Uint8Array.from(atob(d.visto), c=>c.charCodeAt(0));
   generarMapa(S.semilla, S.rios); N.aplicarMapa(); crearTerreno(); ponerMesa();
   d.edificios.forEach(e=>crearEdificio(e.tipo,e.equipo,e.i,e.listo,e));
   R.cargarPartida(); firmaTerritorio='';
@@ -1365,15 +1379,30 @@ $('archivo').addEventListener('change', async ev => {
   catch(err) { avisa('Ese archivo no es una partida de Reino'); }
 });
 function arrancar() { $('menu').style.display='none'; pausa=false; miniSucio=true; refrescar(); }
-function menu(titulo='') {
-  pausa=true; const g=leer();
-  $('menucuerpo').innerHTML = (titulo?`<h3>${titulo}</h3>`:'<p>Levanta tu ciudad, forja tu ejército y conquista los otros tres reinos.</p>')
-    + (S && !S.fin ? '<button data-a="seguir"><i>▶️</i>Volver a la partida</button>' : g ? '<button data-a="continuar"><i>💾</i>Continuar partida guardada</button>' : '')
-    + (S&&!S.fin || g ? '<button data-a="exportar"><i>⬇️</i>Guardar partida en un archivo</button>' : '') + '<button data-a="importar"><i>⬆️</i>Cargar partida desde un archivo</button>'
-    + '<h3>Tu cultura</h3><div class="rejilla">'+Object.entries(CULTURAS_ARQ).map(([k,v])=>`<button data-a="estilo:${k}" class="${estiloElegido===k?'on':''}"><b>${v.i} ${v.n}</b><small>${v.nota}</small></button>`).join('')+'</div>'
-    + '<h3>Partida nueva</h3>' + Object.entries(DIFS).map(([n,v])=>`<button data-a="nueva:${n}"><i>${v.i}</i>${n}<small>${v.nota}</small></button>`).join('')
-    + '<div class="t"><b>En computadora:</b> clic para elegir, arrastra para elegir varios soldados, clic derecho para mover o atacar, rueda para acercar, WASD para moverte, Q y E para girar, espacio para pausar.<br><b>En celular:</b> toca para elegir y vuelve a tocar para mover; un dedo mueve el mapa, dos acercan.</div>'+'<p style="font-size:11px;opacity:.7;margin:8px 0 0">Figuras: 0 A.D. (Wildfire Games) y Millennium A.D. · <a href="./CREDITOS.md" style="color:inherit">CC BY-SA 3.0</a></p>';
-  $('menu').style.display='flex';
+let pantallaMenu='', tituloMenu='';
+function menu(titulo='') { pausa=true; tituloMenu=titulo; pantalla('inicio', true); $('menu').style.display='flex'; $('menu').className='entra'; }
+function pantalla(cual, animada) {
+  animada = animada || cual!==pantallaMenu; pantallaMenu=cual;
+  const g=leer(), jugando=S&&!S.fin, m=(a,i,n,sub,cl='')=>`<button class="mbtn ${cl}" data-a="${a}"><i>${i}</i><span><b>${n}</b>${sub?`<small>${sub}</small>`:''}</span></button>`;
+  const atras=a=>`<button class="matras" data-a="${a}">← Atrás</button>`;
+  let h='';
+  if (cual==='inicio') h=(tituloMenu?`<div class="mfin">${tituloMenu}</div>`:'<p class="mlema">De una aldea a todo un reino</p>')
+    + '<div class="mlista">'
+    + (jugando?m('seguir','▶️','Seguir jugando','vuelve a tu reino','oro'):g?m('continuar','💾','Continuar','tu partida guardada','oro'):'')
+    + m('m:cultura','🏰','Nuevo reino','elige tu pueblo y dificultad', jugando||g?'':'oro')
+    + m('m:mas','📂','Partidas','guardar o cargar un archivo') + m('m:ayuda','❔','Cómo jugar','') + '</div>';
+  else if (cual==='cultura') h=atras('m:inicio')+'<h2>Elige tu pueblo</h2><div class="mcartas">'+Object.entries(CULTURAS_ARQ).map(([k,v])=>`<button class="mcarta ${estiloElegido===k?'on':''}" data-a="estilo:${k}"><i>${v.i}</i><b>${v.n}</b><small>${v.nota}</small></button>`).join('')+'</div>'+m('m:dificultad','➡️','Siguiente','','oro ancho');
+  else if (cual==='dificultad') h=atras('m:cultura')+'<h2>¿Qué tan bravo?</h2><div class="mlista">'+Object.entries(DIFS).map(([n,v])=>m('nueva:'+n,v.i,n,`${v.nota} · ${Math.round(v.primero/60)} min de paz`)).join('')+'</div>';
+  else if (cual==='mas') h=atras('m:inicio')+'<h2>Partidas</h2><div class="mlista">'+(jugando||g?m('exportar','⬇️','Guardar en un archivo','para llevarla a otro equipo'):'')+m('importar','⬆️','Cargar un archivo','')+'</div>';
+  else h=atras('m:inicio')+'<h2>Cómo jugar</h2><div class="mayuda"><p><b>1.</b> Pon casas, granja, aserradero y mina.</p><p><b>2.</b> Junta 14 habitantes y levanta la 🏫 Escuela.</p><p><b>3.</b> Estudia para abrir edificios y mejoras.</p><p><b>Celular:</b> toca para elegir, arrastra para moverte, dos dedos para acercar.</p><p><b>Compu:</b> clic elige, clic derecho manda, rueda acerca, WASD mueve.</p></div>';
+  if (cual==='inicio') h+='<p class="mcreditos">Figuras: 0 A.D. (Wildfire Games) y Millennium A.D. · <a href="./CREDITOS.md">CC BY-SA 3.0</a></p>';
+  const el=$('menucuerpo'); el.innerHTML=h; if (animada) { el.classList.remove('pasa'); void el.offsetWidth; el.classList.add('pasa'); }
+}
+// cortina entre el menú y el mapa
+let cortinando=false;
+function transicion(texto, fn) {
+  if (cortinando) return; cortinando=true; const t=$('telon'); t.innerHTML=`<div><i>🏰</i><b>${texto}</b></div>`; t.classList.add('on');
+  setTimeout(()=>{ try { fn(); } finally { setTimeout(()=>{ t.classList.remove('on'); cortinando=false; }, 500); } }, 550);
 }
 function fin(texto) { if (S.fin) return; S.fin=texto; try { localStorage.removeItem(CLAVE); } catch(err) {} setTimeout(()=>menu(texto+'<br><small>'+N.resumen()+'</small>'), 1500); }
 
@@ -1396,6 +1425,8 @@ function panel() {
       if (COMBINABLE(s.tipo)) h+=`<div class="t">🧱 <small>${(s.partes?.length||1)<4?`Construye otro ${d.n} pegado y se combinan (${s.partes?.length||1}/4).`:'Ya está combinado al máximo.'}</small></div>`;
       if (s.tipo!=='castillo' && s.anexo===undefined) h+=boton('trasladar','✥','Mover edificio','20 🪵');
       if (d.obreros) { const n=unidades.filter(u=>u.oficio===s.id&&u.vida>0).length; h+=`<div class="t">👷 Trabajadores: <b>${n}</b> de ${s.cupo} pedidos (máximo ${R.maxObreros(s)})<br><small>${s.produce?'Cada uno recolecta':d.entrena?'Entrena 40% más rápido por instructor':s.tipo==='torre'?'Con guardia dispara el doble de rápido':s.tipo==='herreria'?'Forjan las mejoras más rápido':s.tipo==='mercado'?'Cada comerciante trae oro':'Sube el ánimo del pueblo'}</small></div>`+boton('cupo:1','➕','Un trabajador más','',s.cupo>=R.maxObreros(s)?'Ya está al máximo':'')+boton('cupo:-1','➖','Un trabajador menos','',s.cupo<=0?'Ya no tiene puestos':''); }
+      if (s.tipo==='escuela') h+=boton('sala:ciencia','📚','Estudiar','abrir edificios y mejoras');
+      if (s.tipo==='mina') h+=[['piedra','Piedra'],['hierro','Hierro'],['oro','Oro']].map(([k,n])=>boton('mineral:'+k,ICO[k],'Sacar '+n,s.produce===k?'sacando ahora':'toca para cambiar','',s.produce===k)).join('');
       if (s.cola.length) { const q=s.cola[0]; h+=`<div class="t">En proceso: ${s.cola.map(c=>c==='era'?'✨':c==='nivel'?'⬆️':(UNIDADES[c]||MEJORAS[c]).i).join(' ')} · ${Math.ceil(duracion(q)-s.reloj)} s<div class="barra"><b style="width:${s.reloj/duracion(q)*100}%"></b></div></div>`; }
       const ent = s.tipo==='castillo' ? ['aldeano','explorador'] : d.entrena||[];
       ent.forEach(k=>{ const u=UNIDADES[k]; h+=boton('entrenar:'+k,u.i,u.n,costeTexto(u.coste)+' · '+u.t+' s', falta(u.coste)?'Te falta '+falta(u.coste):k==='aldeano'&&poblacion(0)>=tope(0)?'Construye casas para más población':''); });
@@ -1427,11 +1458,14 @@ function panel() {
     h+=boton('calidad','✨','Gráficos: '+(alta?'altos':'ligeros'),'toca para cambiar')+boton('sonido',sonido?'🔊':'🔇','Sonido: '+(sonido?'SÍ':'NO'),'toca para cambiar')+boton('girar','🔄','Girar cámara','')+boton('completa','⛶','Pantalla completa','si tu teléfono lo permite')+boton('menu','☰','Menú','guardar o partida nueva');
     }
     if (cajon==='construir') {
-    h+='<h3>Construir</h3><div class="cats">'+Object.entries(CATS).map(([k,c])=>`<button data-a="cat:${k}" class="${cat===k?'on':''}">${c[0]}</button>`).join('')+'</div>';
-    if (cat==='pueblo') h+=boton('trazar','🛣️','Camino','2 🪵 por cuadro · tu gente va más rápido');
-    for (const [k,d] of Object.entries(EDIFICIOS)) { if (k==='castillo' || catDe(k)!==cat) continue;
-      const no = porQueNo(0,k) || (falta(d.coste) ? 'Te falta '+falta(d.coste) : '');
-      h+=boton('construir:'+k, d.i, d.n, porQueNo(0,k) || costeTexto(d.coste), no, colocando===k); }
+    const lista=Object.entries(EDIFICIOS).filter(([k])=>k!=='castillo'), abiertos=lista.filter(([k])=>!R.falta(k)), cerrados=lista.length-abiertos.length;
+    const escuela=edificios.some(e=>e.equipo===0&&e.tipo==='escuela'&&e.listo), conTabs=S.libre||abiertos.length>8;   // al empezar todo lo básico va junto, sin pestañas
+    const tarjetaDe=([k,d])=>{ const no = porQueNo(0,k) || (falta(d.coste) ? 'Te falta '+falta(d.coste) : ''); return boton('construir:'+k, d.i, d.n, porQueNo(0,k) || costeTexto(d.coste), no, colocando===k); };
+    h+='<h3>Construir</h3>';
+    if (conTabs) h+='<div class="cats">'+Object.entries(CATS).map(([k,c])=>`<button data-a="cat:${k}" class="${cat===k?'on':''}">${c[0]}</button>`).join('')+'</div>';
+    if (!conTabs || cat==='pueblo') h+=boton('trazar','🛣️','Camino','2 🪵 por cuadro');
+    h+=abiertos.filter(([k])=>!conTabs||catDe(k)===cat).map(tarjetaDe).join('');
+    if (cerrados) h+=escuela ? boton('sala:ciencia','🏫','Abrir más',cerrados+' edificios por estudiar') : `<div class="t">🔒 <b>${cerrados} edificios</b> se abren en la Escuela. Junta 14 habitantes y constrúyela.</div>`;
     }
   }
   return h;
@@ -1479,7 +1513,7 @@ function refrescar() {
   const E=eq(0), ociosos=unidades.filter(u=>u.equipo===0&&u.tipo==='aldeano'&&!u.oficio&&u.vida>0).length;
   const c_=(i,t,que)=>`<div class="c" title="${que}"><i>${i}</i>${t}</div>`;
   const r = '<div class="grupo">'+Object.entries(ICO).map(([k,i])=>c_(i,Math.floor(E.res[k]),k)).join('')+c_('👥',poblacion(0)+'/'+tope(0),'población')+c_('🗡️',Math.floor(S.soc.armas),'armas')+c_('🍞',Math.floor(S.soc.pan),'pan')+(ociosos?c_('😴',ociosos,'aldeanos sin tarea'):'')+'</div>'
-    +'<div class="grupo">'+c_('✨',ERAS[E.era],'era')+c_(esNoche()?'🌙':'☀️','Día '+(1+Math.floor(S.tiempo/DIA+0.08)),'día')+c_(M.estacion().i,M.estacion().n,'estación')+c_(S.pueblo.apoyo>70?'😄':S.pueblo.apoyo<35?'😠':'🙂',Math.round(S.pueblo.apoyo)+'%','ánimo del pueblo')+'</div>';
+    +'<div class="grupo">'+c_('✨',ERAS[E.era],'era')+c_(esNoche()?'🌙':'☀️','Día '+(1+Math.floor(S.tiempo/DIA+0.08)),'día')+c_(M.estacion().i,M.estacion().n,'estación')+(S.paz>S.tiempo?c_('🕊️',Math.ceil((S.paz-S.tiempo)/60)+' min','paz: nadie te ataca todavía'):'')+c_(S.pueblo.apoyo>70?'😄':S.pueblo.apoyo<35?'😠':'🙂',Math.round(S.pueblo.apoyo)+'%','ánimo del pueblo')+'</div>';
   if (r!==ultimoRec) $('recursos').innerHTML = ultimoRec = r;
   let h=panel(); h='<button data-a="cerrarCajon" class="cierra">✖ Cerrar</button>'+h;
   if (h!==ultimoHtml && !tocandoPanel) { const y=$('lado').scrollTop; $('lado').innerHTML=ultimoHtml=h; $('lado').scrollTop=y; }
@@ -1497,11 +1531,12 @@ addEventListener('click', ev => {
   if (S && botonMovil(a,v)) { refrescar(); tarjeta(); return; }
   if (S && (R.boton(a,v,v2) || M.boton(a) || N.boton(a,v,v2))) { refrescar(); M.pintarGuia(); N.pintarCarta(); if (R.sala) R.pintar(true); return; }
   if (a==='crear') { crearDesde(+v); return; }
-  if (a==='estilo') { estiloElegido=v; menu(); return; }
+  if (a==='m') { pantalla(v); return; }
+  if (a==='estilo') { estiloElegido=v; pantalla('cultura'); return; }
   if (a==='exportar') { exportar(); return; }
   if (a==='importar') { $('archivo').click(); return; }
-  if (a==='nueva') nueva(v);
-  else if (a==='continuar') continuar(leer());
+  if (a==='nueva') { transicion('Fundando tu reino…', ()=>{ nueva(v); refrescar(); }); return; }
+  else if (a==='continuar') { transicion('Volviendo a casa…', ()=>{ continuar(leer()); refrescar(); }); return; }
   else if (a==='seguir') arrancar();
   else if (a==='menu') { guardar(); menu(); }
   else if (a==='pausa') pausa=!pausa;
@@ -1527,6 +1562,7 @@ addEventListener('click', ev => {
   else if (a==='voto') votar(+v);
   else if (a==='decidir') decidir(+v);
   else if (a==='cupo') { const e=seleccion[0]; e.cupo=lim(e.cupo+(+v),0,R.maxObreros(e)); empleo(0); }
+  else if (a==='mineral') { const e=seleccion[0]; e.produce=v; unidades.filter(u=>u.oficio===e.id).forEach(u=>{ u.fase=''; u.camino=null; }); avisa(`La mina ahora saca ${v}`); }
   else if (a==='tarea') seleccion.forEach(u=>asignar(u,v));
   else if (a==='armas') { const l=[...seleccion].filter(u=>u.tipo==='aldeano'); let n=0; for (const u of l) if (pagar(0,UNIDADES.milicia.coste)) { convertir(u,'milicia'); n++; } if (!n) avisa('Te falta comida para armarlos'); seleccionar([]); }
   else if (a==='forma') { const q=seleccion[0].forma===v?null:v; seleccion.forEach(u=>u.forma=q); }
@@ -1839,7 +1875,9 @@ function cuadro(ms) {
     if (suelo3d) suelo3d.actualizar();
     N.animar(dt*pasos, ms/1000);
     M.musica(audio, sonido && !pausa, !!(S.pueblo.alarma[0] || S.civil));
-    marcar(); ponerCamara(); camara.updateMatrixWorld(); render.render(escena,camara); dibujarCapa(dt*Math.max(1,pasos)); botonesMapa();
+    marcar(); ponerCamara(); camara.updateMatrixWorld();
+    // con el menú o una ventana encima no hace falta dibujar el mundo
+    if ($('menu').style.display==='none' && !R.sala) { medirFluidez(ms); if (nCuadro++%(MOVIL?3:2)===0) render.shadowMap.needsUpdate=true; render.render(escena,camara); } dibujarCapa(dt*Math.max(1,pasos)); botonesMapa();
     rUI+=dt; if (rUI>0.25) { rUI=0; refrescar(); tarjeta(); R.pintar(); M.pintarGuia(); N.pintarCarta(); }
     rMini+=dt; if (rMini>0.5||miniSucio) { rMini=0; miniSucio=false; dibujarMini(); }
     rGuardar+=dt; if (rGuardar>15) { rGuardar=0; guardar(); }
@@ -1849,4 +1887,4 @@ function cuadro(ms) {
 addEventListener('pagehide', guardar);
 cargar().then(()=>{ menu(); requestAnimationFrame(cuadro); window.__listo=true; }).catch(err=>{ $('menucuerpo').innerHTML='No se pudo cargar el mundo: '+err.message; console.error(err); });
 // Acceso para pruebas
-window.juego = {botonesMapa, encargar_:crearDesde, foto(){ botonesMapa(); for (const u of unidades) moverModelo(u, 0.02, performance.now()/1000); marcar(); ponerCamara(); camara.updateMatrixWorld(); if (suelo3d) suelo3d.actualizar(); render.render(escena,camara); return lienzo.toDataURL('image/jpeg',0.9); }, persona, THREE, render, medir, tocarVia, get trazando(){return trazando;}, andar, ir, propuesta, construirAqui, partesDe, modulos, bonosDe, moverEdificio, set colocando(v){colocando=v;}, get colocando(){return colocando;}, vestir, sitio, radioDe, lugarDe, N, get estiloElegido(){return estiloElegido;}, set estiloElegido(v){estiloElegido=v;}, altura, get geo(){return geo;}, puestoDe, M, get territorio(){return territorio;}, calidad, transitable, buscarCamino, actividad, mas, menos, tareaDe, R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};
+window.juego = {botonesMapa, encargar_:crearDesde, refrescar, foto(){ botonesMapa(); for (const u of unidades) moverModelo(u, 0.02, performance.now()/1000); marcar(); ponerCamara(); camara.updateMatrixWorld(); if (suelo3d) suelo3d.actualizar(); render.shadowMap.needsUpdate=true; render.render(escena,camara); return lienzo.toDataURL('image/jpeg',0.9); }, persona, THREE, render, medir, tocarVia, get trazando(){return trazando;}, andar, ir, propuesta, construirAqui, partesDe, modulos, bonosDe, moverEdificio, set colocando(v){colocando=v;}, get colocando(){return colocando;}, vestir, sitio, radioDe, lugarDe, N, get estiloElegido(){return estiloElegido;}, set estiloElegido(v){estiloElegido=v;}, altura, get geo(){return geo;}, puestoDe, M, get territorio(){return territorio;}, calidad, transitable, buscarCamino, actividad, mas, menos, tareaDe, R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};

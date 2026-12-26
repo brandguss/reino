@@ -178,6 +178,13 @@ const EDIF = {
   },
   home_A(o,c,al) { casaBase(o,al,0.82,0.62,0.48,PAJA,'paja'); o.caja('madera',MADERA,0.2,0.16,0.14,0.55,0,0.18,0.3); o.cil('madera',0x6d4a2a,0.07,0.07,0.17,0.52,0,-0.2,8); o.caja('liso',TELA[c],0.14,0.14,0.012,0.12,0.42,0.33); },
   home_B(o,c,al) { casaBase(o,al,0.98,0.72,0.74,TEJA[c],'teja',0,0,2); o.caja('madera',MADERA,0.36,0.04,0.2,-0.18,0.46,0.46); for (const x of [-0.33,-0.03]) o.caja('madera',VIGA,0.035,0.46,0.035,x,0,0.52); },
+  school(o,c) { o.caja('piedra',PIEDRA2,1.56,0.14,1.12,0,0,-0.08); o.caja(E.muro,YESO,1.36,0.66,0.74,0,0.14,-0.2);
+    for (const x of [-0.6,-0.3,0.3,0.6]) o.cil('piedra',0xe8e2d0,0.045,0.055,0.56,x,0.14,0.36,8); o.caja('piedra',0xe8e2d0,1.4,0.09,0.34,0,0.7,0.3);
+    o.techo('teja',TEJA[c],1.42,0.36,1.0,0,0.8,-0.08,0,[E.muro,YESO]);
+    o.puerta(0,0.18,0,0.44,0.28); for (const x of [-0.45,0.45]) { o.ventana(x,0.34,0.18); o.ventana(x,0.56,0.18); }
+    o.caja('piedra',0xe8e2d0,0.36,0.34,0.36,0,1.1,-0.2); o.cil('liso',0xd9b44a,0.07,0.09,0.13,0,1.2,0.02,8); o.cono('teja',TEJA[c],0.3,0.42,0,1.44,-0.2,4,PI/4);
+    for (let k=0;k<3;k++) o.caja('piedra',PIEDRA,0.6-k*0.08,0.045,0.13,0,0.09-k*0.045,0.52+k*0.11);
+    o.caja('madera',MADERA,0.3,0.04,0.18,0.55,0.2,0.62); o.caja('liso',0xf2ead2,0.1,0.03,0.08,0.5,0.24,0.62,0.3); o.caja('liso',TELA[c],0.1,0.04,0.07,0.62,0.24,0.62,-0.2); estandarte(o,-0.7,0,0.55,TELA[c],0.9); },
   tavern(o,c,al) { casaBase(o,al,1.05,0.74,0.72,TEJA[c],'teja',0,-0.08,2); o.caja('madera',VIGA,0.3,0.025,0.03,0.52,0.6,0.36); o.caja('madera',MADERA,0.2,0.17,0.025,0.56,0.4,0.36); o.caja('liso',0xd8b04a,0.09,0.09,0.035,0.56,0.45,0.36);
     for (const [x,z] of [[0.58,0.52],[0.72,0.42],[-0.62,0.46]]) { o.cil('madera',0x7a5330,0.09,0.09,0.2,x,0,z,10); o.cil('liso',HIERRO,0.094,0.094,0.02,x,0.05,z,10); o.cil('liso',HIERRO,0.094,0.094,0.02,x,0.13,z,10); }
     o.caja('madera',MADERA,0.42,0.04,0.2,-0.1,0.16,0.66); o.caja('madera',VIGA,0.04,0.16,0.14,-0.27,0,0.66).caja('madera',VIGA,0.04,0.16,0.14,0.07,0,0.66); },

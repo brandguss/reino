@@ -129,24 +129,24 @@ export function crearMundo2(A) {
     // en invierno la gente se come las reservas
     if (k===3) { const R=A.res(); R.comida=Math.max(0, R.comida-A.gente().length*0.09); if (R.comida<=0) A.animo(-0.25); }
     // descontento sostenido = guerra civil
-    if (!s.civil) { if (A.apoyo()<30 && s.tiempo>240 && !(s.esperaCivil>0)) { s.enojo=(s.enojo||0)+1; if (s.enojo===20) A.pregonar('El pueblo murmura contra ti… mejora su ánimo'); if (s.enojo>=75) { s.enojo=0; levantamiento(); } } else s.enojo=Math.max(0,(s.enojo||0)-2); }
+    if (!s.civil) { if (A.apoyo()<30 && s.tiempo>900 && !(s.esperaCivil>0)) { s.enojo=(s.enojo||0)+1; if (s.enojo===20) A.pregonar('El pueblo murmura contra ti… mejora su ánimo'); if (s.enojo>=75) { s.enojo=0; levantamiento(); } } else s.enojo=Math.max(0,(s.enojo||0)-2); }
     else { s.civil.t++; const l=rebeldes(), c=A.castilloDe(0); if (!l.length) finCivil('victoria'); else if (c) { const [x,z]=A.sitio(c); l.forEach(u=>{ if (!u.orden&&!u.obj) u.orden={tipo:'atacar',x,z}; }); } }
-    rIA++; if (rIA%40===0) comercio(); if (rIA%20===0) caracter(); if (rIA%240===0 && s.tiempo>420) bandidos();
+    rIA++; if (rIA%40===0) comercio(); if (rIA%20===0) caracter(); if (rIA%240===0 && s.tiempo>(s.paz||420)) bandidos();
     if (s.guia>=0) revisarGuia();
     revisarMetas();
   }
 
   // ---------- guía inicial ----------
   const PASOS = [
-    ['Toca 👥 (Gente) y reparte a tus aldeanos con ➕ y ➖.', ()=>A.viendoGente()],
-    ['En Construir → 🏘️ Pueblo, levanta una 🏠 Casa.', ()=>A.hay('casa')],
-    ['Pon otra 🏠 Casa pegada a la primera: el cuadro se pone amarillo y se combinan.', ()=>A.modulosMax()>1],
-    ['En 🌾 Economía, pon una Granja.', ()=>A.hay('granja')],
-    ['Pega una 🍞 Panadería a la granja: los vecinos se dan bonos.', ()=>A.vecindades()>0],
-    ['En 🏘️ Pueblo toca 🛣️ Camino: un toque donde empieza y otro donde termina.', ()=>A.cuadrosVia()>=6],
-    ['En ⚔️ Militar, construye un Cuartel.', ()=>A.hay('cuartel')],
-    ['Selecciona el cuartel y entrena 3 soldados.', ()=>A.soldados()>=3],
-    ['¡Listo! Sigue los 🎯 objetivos y guarda comida antes del invierno.', ()=>false]
+    ['Toca 👥 Gente y reparte aldeanos en comida y madera.', ()=>A.viendoGente()],
+    ['🔨 Construir → 🏠 Casa. Cada casa te deja tener más gente.', ()=>A.hay('casa')],
+    ['Pon una 🌾 Granja.', ()=>A.hay('granja')],
+    ['Pon un 🪚 Aserradero junto a un bosque.', ()=>A.hay('aserradero')],
+    ['Pon una ⛏️ Mina junto a las rocas. En ella eliges qué sacar.', ()=>A.hay('mina')],
+    ['Junta 14 habitantes: toca el botón + sobre el Ayuntamiento.', ()=>A.habitantes()>=14],
+    ['Construye la 🏫 Escuela.', ()=>A.hay('escuela')],
+    ['Abre la Escuela y estudia un avance (⚔️ Milicia abre el Cuartel).', ()=>A.avances()>0],
+    ['¡Listo! Estudia, abre edificios y haz crecer tu reino.', ()=>false]
   ];
   const METAS = [
     {n:'Aldea', premio:{madera:150,piedra:80}, l:[['Combina 2 casas u otro edificio',()=>A.modulosMax()>=2],['Traza 12 cuadros de camino',()=>A.cuadrosVia()>=12],['Llega a 14 habitantes',()=>A.habitantes()>=14]]},

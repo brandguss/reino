@@ -83,7 +83,7 @@ function armar(nombre, equipo) {
   const f=figuras.get(nombre), raiz=new THREE.Group();
   const huesos=f.huesos.map(([n,,t,q,s])=>{ const b=new THREE.Bone(); b.name=n; b.position.fromArray(t); b.quaternion.fromArray(q); b.scale.fromArray(s); return b; });
   f.huesos.forEach(([,p],i)=>{ (p<0?raiz:huesos[p]).add(huesos[i]); });
-  const malla=new THREE.SkinnedMesh(f.geo, material(f, equipo)); malla.castShadow=true; malla.receiveShadow=false; malla.frustumCulled=false;
+  const malla=new THREE.SkinnedMesh(f.geo, material(f, equipo)); malla.castShadow=true; malla.receiveShadow=false; malla.boundingSphere=new THREE.Sphere(new THREE.Vector3(), 8);   // fija: así no se dibuja a quien está fuera de pantalla
   raiz.add(malla); malla.bind(new THREE.Skeleton(f.entradas.map(([h])=>huesos[h]), f.inversas), new THREE.Matrix4());
   const mixer=new THREE.AnimationMixer(raiz), acciones={};
   for (const c of clips(f)) acciones[c.name]=mixer.clipAction(c);
