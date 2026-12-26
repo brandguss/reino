@@ -2,6 +2,7 @@
 // REINO 3D — modelos realistas hechos por código: texturas, edificios,
 // naturaleza, personas con esqueleto y terreno continuo
 // ============================================================================
+import {disenoSolo, disenoCombinado, tieneDiseno} from './disenos.js?v=1';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -56,7 +57,7 @@ const ESTILOS = {
   andalusi:  {piedra:0xd9c49c, piedra2:0xb89f78, yeso:0xf4efe2, viga:0x6a4526, muro:'liso', forma:'plano', torre:'cupula', cupula:true, adobe:true},
   oriental:  {piedra:0xa9a49a, piedra2:0x85817a, yeso:0xeadfc6, viga:0x8e2b1f, muro:'liso', forma:'pagoda', torre:'pagoda', teja:0x3d4652}
 };
-let E = ESTILOS.castellana, NIVEL = 2;
+let E = ESTILOS.castellana, NIVEL = 2, ERA = 2;
 class Obra {
   constructor() { this.partes={}; }
   add(mat, geom, color, x=0, y=0, z=0, rx=0, ry=0, rz=0, escalaUV=1.6) {
@@ -69,6 +70,8 @@ class Obra {
     proyectarUV(g, escalaUV); pintar(g, color);
     (this.partes[mat] = this.partes[mat] || []).push(g); return this;
   }
+  // punto donde va una pieza móvil (humo, bandera, rueda...), en coordenadas del modelo
+  ancla(k, x, y, z, ry=0, largo=0) { const p=new THREE.Vector3(x,y,z); if (this.T) { p.applyMatrix4(this.T); ry+=new THREE.Euler().setFromRotationMatrix(this.T,'YXZ').y; } (this.anclas=this.anclas||[]).push({k, p:[p.x,p.y,p.z], ry, largo}); return this; }
   // todo lo que se arme dentro de fn queda girado y movido a (x,z)
   marco(x,z,ry,fn) { const antes=this.T, m=new THREE.Matrix4().makeRotationY(ry).setPosition(x,0,z); this.T=antes?antes.clone().multiply(m):m; fn(); this.T=antes; return this; }
   // atajos: la y siempre es la base de la pieza
@@ -250,22 +253,6 @@ function piramide(o, c) {
   for (const x of [-0.42,0.42]) estandarte(o,x,0.88,0.2,TELA[c],0.8);
   if (NIVEL>=3) { for (const x of [-0.62,0.62]) { o.caja('piedra',PIEDRA,0.34,0.75,0.34,x,0.3,-0.5); o.caja('liso',0x9a3526,0.4,0.07,0.4,x,1.05,-0.5); o.cuatro('paja',0xc2a35c,0.42,0.32,0.42,x,1.12,-0.5); } o.cono('liso',0xe8b93a,0.09,0.3,0,2.14,-0.1,6); }
 }
-// Utilería alrededor de cada edificio para que se reconozca de un vistazo
-function utileria(o, nombre, c, al) {
-  const cerca=(x,z,largo,giro=0)=>{ for (let k=0;k<=3;k++) { const t=(k/3-0.5)*largo; o.caja('madera',VIGA,0.035,0.18,0.035,x+Math.cos(giro)*t,0,z-Math.sin(giro)*t); } for (const y of [0.07,0.14]) o.caja('madera',MADERA,largo,0.022,0.018,x,y,z,giro); };
-  const barril=(x,z)=>{ o.cil('madera',0x6d4a2a,0.07,0.07,0.17,x,0,z,9); o.cil('liso',HIERRO,0.074,0.074,0.018,x,0.12,z,9); };
-  const mata=(x,z,flor)=>{ o.add('hoja', new THREE.IcosahedronGeometry(0.075,0), 0x4f7d3a, x,0.06,z); if (flor) o.add('liso', new THREE.IcosahedronGeometry(0.026,0), flor, x,0.13,z); };
-  const losas=()=>{ for (let k=0;k<4;k++) o.caja('piedra',PIEDRA2,0.14,0.02,0.1,-0.16+(k%2)*0.05,0,0.62+k*0.14); };
-  if (nombre==='home_A'||nombre==='home_B') { losas(); cerca(0.62,0.82,0.6); cerca(0.92,0.5,0.6,PI/2); [0xd9534f,0xf0c94a,0xe8e2d0].forEach((f,k)=>mata(0.42+k*0.17,0.68,f)); mata(-0.75,0.2); mata(-0.8,-0.1); }
-  else if (nombre==='windmill') { for (const x of [-0.95,0.95]) cerca(x,0,1.6,PI/2); }
-  else if (nombre==='lumbermill') { for (let k=0;k<3;k++) o.cil('madera',0x8b6038,0.09,0.11,0.09,-0.85+k*0.22,0,-0.72,9); barril(0.85,-0.6); }
-  else if (nombre==='mine') { barril(-0.82,0.35); o.cil('madera',VIGA,0.02,0.02,0.5,0.55,0,0.4,6); o.add('liso', new THREE.IcosahedronGeometry(0.05,0), 0xffc85a, 0.55,0.53,0.4); }
-  else if (nombre==='school') { losas(); mata(-0.82,0.45,0xf0c94a); mata(0.82,0.45,0xf0c94a); o.caja('madera',MADERA,0.34,0.035,0.11,-0.72,0.12,0.72); for (const x of [-0.84,-0.6]) o.caja('madera',VIGA,0.035,0.12,0.09,x,0,0.72); }
-  else if (nombre==='tavern') { barril(0.78,0.45); barril(0.9,0.62); o.cil('madera',MADERA,0.15,0.15,0.035,-0.72,0.18,0.62,10); o.cil('madera',VIGA,0.03,0.04,0.18,-0.72,0,0.62,6); }
-  else if (nombre==='bakery') { barril(-0.82,0.4); mata(0.8,0.5,0xe8e2d0); losas(); }
-  else if (nombre==='barracks'||nombre==='archeryrange') { cerca(-0.95,0.1,1.4,PI/2); barril(0.9,-0.55); }
-  else if (nombre==='market') { barril(0.88,-0.4); mata(-0.9,-0.4); }
-}
 function adornos(o, nombre, c) {
   if (nombre==='castle') { if (NIVEL>=4) for (const x of [-0.62,0.62]) torreRedonda(o,x,-1.06,0.14,1.5,TEJA[c],9);
     if (NIVEL>=5) for (const x of [-0.62,0.62]) { o.cil('piedra',PIEDRA2,0.08,0.06,0.22,x,0,1.3,8); o.cono('liso',0xff8a2a,0.06,0.16,x,0.22,1.3,6); } return; }
@@ -303,104 +290,6 @@ function salonComunal(o,c) {
 }
 
 // ---------- edificios combinados: un solo edificio que ocupa todos los cuadros ----------
-const L_ = 2.2;
-function detalle(tipo) {
-  if (['cuartel','arqueria'].includes(tipo)) return 'fuerte';
-  if (['aserradero','mina','taller'].includes(tipo)) return 'taller';
-  return ['granja','mercado','herreria','iglesia','establo','taberna'].includes(tipo) ? tipo : 'casona';
-}
-// una nave a lo largo del eje x, con el frente hacia +z
-function nave(o, tipo, c, largo, fondo, k, ala) {
-  const est=detalle(tipo), al=(ala?0.93:1)*k, x0=-largo/2, n=Math.max(2,Math.round(largo/0.5)), paso=largo/n;
-  const muro=E.muro, yeso=YESO, madera=NIVEL===1&&!E.adobe, mm=madera?'madera':muro, mc=madera?0x9a7750:yeso;
-  const columnas=(z,h,col=VIGA,mat='madera',g=0.06)=>{ for (let i=0;i<=n;i++) o.caja(mat,col,g,h,g,x0+i*paso,0.1,z); };
-  const vanos=(y,z,salta)=>{ for (let i=0;i<n;i++) { const x=x0+(i+0.5)*paso; if (salta && Math.abs(x)<0.3) continue; o.ventana(x,y,z); o.ventana(x,y,-z); } };
-  o.caja('piedra',PIEDRA2,largo+0.1,0.14,fondo+0.1);
-  if (est==='fuerte') { const h=0.74*al;
-    o.caja('piedra',PIEDRA,largo,h,fondo,0,0.1,0); o.caja('piedra',PIEDRA2,largo+0.08,0.08,fondo+0.08,0,h+0.1,0); o.almenas(PIEDRA,largo+0.08,fondo+0.08,0,h+0.18,0,0.2);
-    vanos(0.46,fondo/2+0.01,true); if (!ala) { o.puerta(0,fondo/2+0.03,0,0.48,0.36); for (const x of [-0.34,0.34]) o.caja('liso',TELA[c],0.14,0.46,0.02,x,0.34,fondo/2+0.02); }
-    for (const x of [x0,-x0]) torreRedonda(o,x,0,fondo*0.36,h+0.55,TEJA[c],10);
-  } else if (est==='mercado') { const h=0.62*al;
-    for (const z of [-fondo/2,fondo/2]) columnas(z,h,0xe4d9c2,'liso',0.09);
-    o.caja('madera',VIGA,largo+0.14,0.07,fondo+0.1,0,h+0.1,0); o.techo('teja',TEJA[c],largo,0.4*al,fondo+0.28,0,h+0.17,0,0,[muro,yeso]);
-    for (let i=0;i<n;i++) { const x=x0+(i+0.5)*paso, t=[TELA[c],0xb4562f,0xd5c9a4,0x3d6e43][i%4]; o.caja('madera',MADERA,paso*0.8,0.2,0.28,x,0.1,0.1); o.caja('liso',t,paso*0.86,0.025,0.32,x,0.5,fondo/2+0.12,0,0.45);
-      for (let j=0;j<5;j++) o.add('liso', new THREE.IcosahedronGeometry(0.04,0), [0xc0392b,0xe0a030,0x6fa03a,0xd9b56a][(i+j)%4], x-paso*0.3+j*paso*0.15, 0.34, 0.14+(j%2)*0.07); }
-  } else if (est==='taller') { const h=0.66*al;
-    columnas(fondo/2,h); columnas(-fondo/2,h); o.caja('madera',MADERA,largo,h*0.8,0.06,0,0.1,-fondo/2);
-    o.techo('madera',0x6f4e30,largo,0.42*al,fondo+0.3,0,h+0.1,0,0,['madera',MADERA]);
-    for (let i=0;i<n;i++) { const x=x0+(i+0.5)*paso;
-      if (tipo==='aserradero') { if (i%2) { o.caja('madera',MADERA,paso*0.8,0.05,0.22,x,0.3,0.05); o.caja('madera',VIGA,0.05,0.2,0.18,x,0.1,0.05); o.add('liso',new THREE.CylinderGeometry(0.12,0.12,0.015,16).rotateX(PI/2),0xb9bdc4,x,0.42,0.05); }
-          else for (const [y,z] of [[0.18,0.0],[0.18,0.18],[0.31,0.09]]) o.add('madera',new THREE.CylinderGeometry(0.07,0.07,paso*0.92,9).rotateZ(PI/2),0x8b6038,x,y,z); }
-      else if (tipo==='mina') { o.caja('madera',0x6d4a2a,0.24,0.14,0.2,x,0.2,0.2); o.add('roca',new THREE.IcosahedronGeometry(0.11,0),0x6f6a62,x,0.38,0.2); for (const d of [-0.08,0.08]) o.add('liso',new THREE.CylinderGeometry(0.05,0.05,0.025,8).rotateX(PI/2),HIERRO,x+d,0.17,0.31); o.add('roca',new THREE.IcosahedronGeometry(0.22,1),0x8d857a,x,0.2,-0.25); }
-      else { o.caja('madera',MADERA,paso*0.7,0.1,0.3,x,0.18,0.1); o.add('madera',new THREE.CylinderGeometry(0.11,0.11,0.05,10).rotateX(PI/2),VIGA,x,0.17,0.28); o.add('roca',new THREE.IcosahedronGeometry(0.09,0),0x8d8a85,x,0.38,0.1); } }
-    if (tipo==='mina') for (const z of [0.42,0.56]) o.caja('liso',HIERRO,largo+0.3,0.02,0.025,0,0.1,z);
-  } else if (est==='granja') { const h=0.6*al, rojo=madera?0x8a5a3a:0x93452f;
-    o.caja('madera',rojo,largo,h,fondo,0,0.1,0); for (let i=0;i<=n;i++) o.caja('madera',0xe4d9c2,0.035,h,0.02,x0+i*paso,0.1,fondo/2+0.01);
-    o.techo('paja',PAJA,largo,0.56*al,fondo+0.26,0,h+0.1,0,0,['madera',rojo]);
-    if (!ala) { o.puerta(0,fondo/2+0.03,0,0.44,0.46); o.caja('madera',0xe4d9c2,0.5,0.03,0.02,0,0.3,fondo/2+0.06,0,0,0.75); o.caja('madera',0xe4d9c2,0.5,0.03,0.02,0,0.3,fondo/2+0.062,0,0,-0.75); }
-    for (const x of [-largo*0.3,largo*0.3]) { o.cil('paja',PAJA,0.12,0.12,0.14,x,0.1,fondo/2+0.22,10); o.cil('madera',VIGA,0.123,0.123,0.02,x,0.16,fondo/2+0.22,10); }
-  } else if (est==='herreria') { const h=0.64*al;
-    o.caja('piedra',PIEDRA,largo,h,fondo*0.7,0,0.1,-fondo*0.14); columnas(fondo/2,h);
-    o.techo('teja',TEJA[c],largo,0.42*al,fondo+0.24,0,h+0.1,0,0,['piedra',PIEDRA]);
-    for (let i=0;i<n;i+=2) { const x=x0+(i+0.5)*paso; o.caja('piedra',PIEDRA2,0.24,h+0.8,0.24,x,0.1,-fondo*0.3); o.caja('piedra',PIEDRA,0.3,0.08,0.3,x,h+0.9,-fondo*0.3);
-      o.caja('liso',0xff8a2a,0.22,0.16,0.02,x,0.2,fondo*0.215); o.caja('liso',HIERRO,0.2,0.07,0.09,x+0.12,0.24,fondo*0.42); o.cil('madera',VIGA,0.06,0.07,0.14,x+0.12,0.1,fondo*0.42,8); }
-  } else if (est==='iglesia') { const h=0.92*al;
-    o.caja('piedra',0xcfc6b2,largo,h,fondo,0,0.1,0); o.techo('teja',TEJA[c],largo,0.62*al,fondo+0.18,0,h+0.1,0,0,['piedra',0xcfc6b2]);
-    for (let i=0;i<n;i++) for (const z of [fondo/2+0.01,-fondo/2-0.01]) o.caja('liso',0x2b3a55,0.11,0.36,0.02,x0+(i+0.5)*paso,0.42,z);
-    for (const x of ala?[-x0]:[x0,-x0]) { o.caja('piedra',0xcfc6b2,0.46,h+0.9,0.46,x,0.1,0); o.caja('piedra',PIEDRA2,0.54,0.07,0.54,x,h+1.0,0); o.cono('teja',TEJA[c],0.4,0.8,x,h+1.07,0,4,PI/4); o.caja('liso',0xd9c27a,0.025,0.22,0.025,x,h+1.86,0); o.caja('liso',0xd9c27a,0.11,0.025,0.025,x,h+1.99,0); }
-    if (!ala) { o.puerta(0,fondo/2+0.04,0,0.52,0.34); o.add('liso',new THREE.CylinderGeometry(0.14,0.14,0.03,14).rotateX(PI/2),0x5a78b0,0,h-0.12,fondo/2+0.03); }
-  } else if (est==='establo') { const h=0.56*al;
-    o.caja('madera',MADERA,largo,h,fondo*0.8,0,0.1,-fondo*0.1); for (let i=0;i<n;i++) { const x=x0+(i+0.5)*paso; o.caja('liso',0x1c1712,paso*0.62,0.34,0.02,x,0.14,fondo*0.305); o.caja('madera',0x8b6540,paso*0.62,0.16,0.035,x,0.12,fondo*0.32); o.caja('madera',0x6a4526,0.08,0.13,0.14,x,0.3,fondo*0.36,0,0.5); }
-    o.techo('paja',PAJA,largo,0.4*al,fondo+0.2,0,h+0.1,0,0,['madera',MADERA]);
-    for (let i=0;i<=n;i++) o.caja('madera',VIGA,0.05,0.26,0.05,x0+i*paso,0,fondo/2+0.3); o.caja('madera',MADERA,largo,0.035,0.035,0,0.18,fondo/2+0.3);
-  } else { // casona, palacete y taberna: dos pisos con corredor al frente
-    const h=(est==='taberna'?0.86:0.8)*al;
-    o.caja(mm,mc,largo,h,fondo,0,0.1,0);
-    for (const z of [-fondo/2,fondo/2]) columnas(z,h,VIGA,'madera',0.05);
-    for (const y of [h*0.5,h]) o.caja('madera',VIGA,largo+0.05,0.045,fondo+0.05,0,0.1+y-0.045,0);
-    vanos(0.28,fondo/2+0.02,!ala); vanos(0.1+h*0.66,fondo/2+0.02,false);
-    o.techo('teja',TEJA[c],largo,0.46*al,fondo+0.22,0,h+0.1,0,0,[mm,mc]);
-    columnas(fondo/2+0.24,h*0.46); o.caja('madera',MADERA,largo+0.08,0.04,0.3,0,0.1+h*0.46,fondo/2+0.14); o.caja('madera',VIGA,largo+0.08,0.025,0.025,0,0.1+h*0.66,fondo/2+0.27);
-    if (!ala) o.puerta(0,fondo/2+0.03,0,0.42,0.28);
-    for (let i=0;i<n;i+=3) o.caja('piedra',PIEDRA,0.15,h*0.5+0.5,0.15,x0+(i+0.7)*paso,h*0.6,-fondo*0.22);
-    if (est==='taberna') { for (let i=0;i<n;i+=2) { const x=x0+(i+0.5)*paso; o.cil('madera',0x7a5330,0.09,0.09,0.2,x,0.1,fondo/2+0.42,10); o.cil('liso',HIERRO,0.094,0.094,0.02,x,0.16,fondo/2+0.42,10); } o.caja('liso',0xd8b04a,0.16,0.14,0.03,largo*0.3,0.56,fondo/2+0.31); }
-  }
-  // remate central cuando ya son tres o más
-  if (!ala && k>1.05 && est!=='iglesia' && est!=='mercado') { const h=1.35*al;
-    if (est==='granja') { o.cil('madera',0xb9a27a,0.3,0.32,h+0.2,x0-0.02,0.1,-fondo*0.1,12); o.cono('teja',TEJA[c],0.38,0.4,x0-0.02,h+0.3,-fondo*0.1,12); }
-    else { o.caja(est==='fuerte'||est==='herreria'?'piedra':mm, est==='fuerte'||est==='herreria'?PIEDRA2:mc,0.56,h,0.56,0,0.1,-fondo*0.25); o.cono('teja',TEJA[c],0.46,0.6,0,h+0.1,-fondo*0.25,4,PI/4); estandarte(o,0,h+0.6,-fondo*0.25,TELA[c],0.5); } }
-}
-function complejo(o, tipo, c, celdas) {
-  const n=celdas.length, hay=(i,j)=>celdas.some(q=>q[0]===i&&q[1]===j), k=1+0.11*(n-2), fondo=1.3;
-  const mi=Math.min(...celdas.map(q=>q[0])), mj=Math.min(...celdas.map(q=>q[1]));
-  // barda baja alrededor de todo el conjunto, abierta al frente
-  for (const [i,j] of celdas) for (const [di,dj] of [[1,0],[-1,0],[0,-1]]) if (!hay(i+di,j+dj)) {
-    const x=i*L_+di*1.04, z=j*L_+dj*1.04; o.caja('piedra',PIEDRA2,di?0.09:2.14,0.16,di?2.14:0.09,x,0,z); }
-  if (tipo==='torre') { // bastión: una torre por cuadro unidas con murallas
-    for (const [i,j] of celdas) { torreRedonda(o,i*L_,j*L_,0.46,1.35*k,TEJA[c],14); estandarte(o,i*L_,1.35*k+1.0,j*L_,TELA[c],0.4);
-      for (const [di,dj] of [[1,0],[0,1]]) if (hay(i+di,j+dj)) o.marco((i+di/2)*L_,(j+dj/2)*L_,dj?PI/2:0,()=>{ o.caja('piedra',PIEDRA,L_,0.74*k,0.42); o.almenas(PIEDRA,L_-0.7,0.44,0,0.74*k,0,0.2); }); }
-    return;
-  }
-  if (n===4 && hay(mi,mj) && hay(mi+1,mj) && hay(mi,mj+1) && hay(mi+1,mj+1)) { // cuatro en cuadro: recinto con patio
-    const cx=(mi+0.5)*L_, cz=(mj+0.5)*L_;
-    o.marco(cx,cz-1.3,0,()=>nave(o,tipo,c,3.5,1.2,k,false));
-    for (const l of [-1,1]) o.marco(cx+l*1.4,cz+0.45,-l*PI/2,()=>nave(o,tipo,c,2.5,0.95,1,true));
-    o.cil('piedra',PIEDRA,0.4,0.44,0.16,cx,0,cz+0.45,16); o.cil('liso',0x2c5a78,0.32,0.32,0.02,cx,0.15,cz+0.45,16); o.cil('piedra',PIEDRA2,0.06,0.09,0.6,cx,0.1,cz+0.45,8); o.add('liso',new THREE.IcosahedronGeometry(0.1,1),0xd9b44a,cx,0.78,cz+0.45);
-    for (const l of [-1,1]) estandarte(o,cx+l*1.5,0,cz+1.9,TELA[c],1.1);
-    return;
-  }
-  // la línea recta más larga es la nave principal
-  let mejor={l:0};
-  for (const [i,j] of celdas) for (const [di,dj] of [[1,0],[0,1]]) { if (hay(i-di,j-dj)) continue; let l=1; while (hay(i+di*l,j+dj*l)) l++; if (l>mejor.l) mejor={l,i,j,di,dj}; }
-  const {l,i,j,di,dj}=mejor, usadas=Array.from({length:l},(_,t)=>[i+di*t,j+dj*t]);
-  o.marco((i+di*(l-1)/2)*L_, (j+dj*(l-1)/2)*L_, dj?PI/2:0, ()=>nave(o,tipo,c,(l-1)*L_+1.7,fondo,k,false));
-  // los cuadros que sobran salen como alas
-  let faltan=celdas.filter(q=>!usadas.some(u=>u[0]===q[0]&&u[1]===q[1]));
-  while (faltan.length) { const t=faltan.findIndex(q=>usadas.some(u=>Math.abs(u[0]-q[0])+Math.abs(u[1]-q[1])===1)); if (t<0) break;
-    const q=faltan.splice(t,1)[0], u=usadas.find(u=>Math.abs(u[0]-q[0])+Math.abs(u[1]-q[1])===1), dx=q[0]-u[0], dz=q[1]-u[1], largo=L_+0.3;
-    o.marco((u[0]+dx*0.62)*L_, (u[1]+dz*0.62)*L_, dz?(dz>0?-PI/2:PI/2):(dx>0?0:PI), ()=>nave(o,tipo,c,largo,1.12,1,true)); usadas.push(q); }
-}
-
 // Gran maravilla de cada cultura
 function maravilla(o, c) {
   [[1.85,0.18],[1.6,0.18]].reduce((y,[w,h])=>{ o.caja('piedra',PIEDRA2,w,h,w,0,y,0); return y+h; },0);
@@ -471,7 +360,7 @@ function monte(o, al, alto, nieve) {
   for (let k=0;k<4;k++) { const a=al()*6.28; pino(o,al,Math.cos(a)*1.05,Math.sin(a)*1.05,0.55+al()*0.3); }
 }
 
-const armarObra = (f, edificio) => { const o=new Obra(); o.edificio=edificio; f(o); return o.listo(); };
+const armarObra = (f, edificio) => { const o=new Obra(); o.edificio=edificio; f(o); const g=o.listo(); g.userData.anclas=o.anclas||[]; return g; };
 export function crearGeometrias() {
   const geo={}, hacer=(n,f)=>{ geo[n]=armarObra(f); };
   E=ESTILOS.castellana; NIVEL=2; let s=11;
@@ -482,27 +371,42 @@ export function crearGeometrias() {
   hacer('mountain_A_grass_trees', o=>monte(o,dado(31),2.1,false)); hacer('mountain_B_grass', o=>monte(o,dado(47),2.7,true)); hacer('mountain_C', o=>monte(o,dado(59),3.2,true));
   return geo;
 }
-// Devuelve la clave del modelo de un edificio según cultura y nivel (lo crea la primera vez)
-export function modeloEdificio(geo, nombre, color, cultura='castellana', nivel=2) {
-  const clave=`${nombre}_${color}_${cultura}_${nivel}`; if (geo[clave]) return clave;
-  E=ESTILOS[cultura]||ESTILOS.castellana; NIVEL=nivel; PIEDRA=E.piedra; PIEDRA2=E.piedra2; YESO=E.yeso; VIGA=E.viga;
+// Devuelve la clave del modelo según cultura, nivel y era (lo crea la primera vez).
+// era: 1 Aldea, 2 Villa, 3 Ciudad, 4 Reino. tipo: el del juego (casa, granja...)
+const normal = () => { E=ESTILOS.castellana; NIVEL=2; ERA=2; PIEDRA=E.piedra; PIEDRA2=E.piedra2; YESO=E.yeso; VIGA=E.viga; };
+function ajustar(cultura, nivel, era) { E=ESTILOS[cultura]||ESTILOS.castellana; ERA=era; NIVEL=era===1?1:nivel===5?5:2; PIEDRA=E.piedra; PIEDRA2=E.piedra2; YESO=E.yeso; VIGA=E.viga; }
+export function modeloEdificio(geo, nombre, color, cultura='castellana', nivel=2, era=2, tipo=null) {
+  const clave=`${tipo||nombre}_${color}_${cultura}_${nivel}_${era}`; if (geo[clave]) return clave;
+  ajustar(cultura, nivel, era);
   const al=dado(nombre.length*31+nivel);
   geo[clave]=armarObra(o=>{
     if (nombre==='wall_straight') EDIF.wall_straight(o);
     else if (nombre==='maravilla') maravilla(o,color);
-    else if (nombre==='castle' && cultura==='mexica') piramide(o,color);
-    else { (EDIF[nombre]||EDIF.home_A)(o,color,al); utileria(o,nombre,color,al); if (nivel>=3) adornos(o,nombre,color); }
+    else if (nombre==='castle') ayuntamiento(o,color,cultura,nivel);
+    else if (tipo && tieneDiseno(tipo)) disenoSolo(o, tipo, color, era, nivel, E, al);
+    else { (EDIF[nombre]||EDIF.home_A)(o,color,al); }
   }, true);
-  E=ESTILOS.castellana; NIVEL=2; PIEDRA=E.piedra; PIEDRA2=E.piedra2; YESO=E.yeso; VIGA=E.viga;
+  normal();
   return clave;
+}
+// El Ayuntamiento crece con cada era: salón, casa fuerte, castillo y castillo real
+function ayuntamiento(o, c, cultura, nivel) {
+  if (ERA===1) { salonComunal(o,c); o.ancla('bandera',0.75,1.5,0.2); return; }
+  if (cultura==='mexica') { NIVEL=ERA>=3?3:2; if (ERA===4) NIVEL=5; piramide(o,c); return; }
+  if (ERA===2) { o.caja('piedra',PIEDRA2,2.1,0.12,1.9,0,0,-0.1); o.caja(E.muro,YESO,1.3,0.72,0.9,0,0.12,-0.4); for (const a of [-0.65,-0.22,0.22,0.65]) o.caja('madera',VIGA,0.05,0.72,0.04,a,0.12,0.06); o.caja('madera',VIGA,1.34,0.05,0.94,0,0.48,-0.4);
+    o.techo('teja',TEJA[c],1.36,0.56,1.12,0,0.84,-0.4,0,[E.muro,YESO]); o.puerta(0,0.07,0,0.5,0.34); for (const x of [-0.42,0.42]) { o.ventana(x,0.36,0.07); o.ventana(x,0.62,0.07); }
+    for (const x of [-0.86,0.86]) { torreRedonda(o,x,-0.5,0.24,1.15,TEJA[c],8); o.ancla('bandera',x,2.05,-0.5); }
+    for (const [w,d,x,z] of [[0.09,1.0,-0.98,0.35],[0.09,1.0,0.98,0.35],[0.55,0.09,-0.66,0.85],[0.55,0.09,0.66,0.85]]) o.caja('piedra',PIEDRA,w,0.28,d,x,0.1,z);
+    o.ancla('humo',-0.4,1.6,-0.6); return; }
+  NIVEL=ERA===4?5:3; EDIF.castle(o,c); if (ERA===4) { adornos(o,'castle',c); for (const x of [-1,1]) o.ancla('bandera',x,2.35,-1); }
 }
 
 // Un solo modelo para varios cuadros del mismo edificio. celdas = [[i,j],...] en cuadros
-export function modeloComplejo(geo, tipo, color, cultura, nivel, celdas) {
-  const clave=`C_${tipo}_${color}_${cultura}_${nivel}_${celdas.map(q=>q.join('.')).join('_')}`; if (geo[clave]) return clave;
-  E=ESTILOS[cultura]||ESTILOS.castellana; NIVEL=nivel; PIEDRA=E.piedra; PIEDRA2=E.piedra2; YESO=E.yeso; VIGA=E.viga;
-  geo[clave]=armarObra(o=>complejo(o,tipo,color,celdas), true);
-  E=ESTILOS.castellana; NIVEL=2; PIEDRA=E.piedra; PIEDRA2=E.piedra2; YESO=E.yeso; VIGA=E.viga;
+export function modeloComplejo(geo, tipo, color, cultura, nivel, celdas, era=2) {
+  const clave=`C_${tipo}_${color}_${cultura}_${nivel}_${era}_${celdas.map(q=>q.join('.')).join('_')}`; if (geo[clave]) return clave;
+  ajustar(cultura, nivel, era);
+  geo[clave]=armarObra(o=>disenoCombinado(o, tipo, celdas, color, era, nivel, E, dado(tipo.length*17+celdas.length)), true);
+  normal();
   return clave;
 }
 

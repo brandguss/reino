@@ -2,7 +2,7 @@
 // REINO 3D — sociedad: pan y armas, familias, dinastía, héroes, maravilla,
 // campaña, mercado, espionaje, naturaleza, animales y crónica del reino
 // ============================================================================
-import {CULTURAS_ARQ} from './realista.js?v=9';
+import {CULTURAS_ARQ} from './realista.js?v=10';
 
 const APELLIDOS=['Robles','Salas','Montes','Vega','Lara','Ríos','Ortega','Cruz','Nájera','Ibarra','Duarte','Quiroga','Solís','Bravo','Arriaga','Ledezma'];
 const PILA=['Alba','Bruno','Citlali','Darío','Elena','Fermín','Gala','Héctor','Itzel','Julián','Lucía','Mateo','Nayeli','Oriol','Paz','Ramiro','Sofía','Tadeo','Ximena','Yago'];
