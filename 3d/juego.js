@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {persona, cargarFiguras} from './figuras.js?v=2';
 import {material, crearGeometrias, modeloEdificio, modeloComplejo, crearSuelo, crearFronteras, CULTURAS_ARQ} from './realista.js?v=7';
-import {crearSociedad} from './sociedad.js?v=4';
+import {crearSociedad} from './sociedad.js?v=5';
 import {crearMundo2, PERSONALIDADES} from './mundo2.js?v=6';
 import {crearReino, EDIFICIOS_EXTRA, UNIDADES_EXTRA, INFLUYENTES} from './reino.js?v=7';
 
