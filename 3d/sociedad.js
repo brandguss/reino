@@ -8,7 +8,7 @@ const APELLIDOS=['Robles','Salas','Montes','Vega','Lara','Ríos','Ortega','Cruz'
 const PILA=['Alba','Bruno','Citlali','Darío','Elena','Fermín','Gala','Héctor','Itzel','Julián','Lucía','Mateo','Nayeli','Oriol','Paz','Ramiro','Sofía','Tadeo','Ximena','Yago'];
 const RASGOS_REY=['constructor','guerrera','labrador','mercader','justa'];
 const RECURSOS={comida:{i:'🌽',base:28}, madera:{i:'🪵',base:25}, piedra:{i:'🪨',base:32}, hierro:{i:'⛓️',base:48}};
-const HEROE_XP=420;
+const HEROE_XP=300;
 
 export function crearSociedad(A) {
   const S = () => A.S, so = () => A.S.soc;
