@@ -338,7 +338,7 @@ export function crearReino(A) {
     const s=S(), hay=s.libre||hayEscuela(), ya=hay&&!s.inv?listos():[], caro=n=>A.falta(costeNodo(n));
     let h=`<h2>🏫 Escuela del reino</h2>`;
     if (!hay) h+='<div class="t">Construye la <b>Escuela</b> (con 14 habitantes) para estudiar.</div>';
-    else if (s.inv) { const n=NODOS[s.inv.id]; h+=`<div class="t ahora">⏳ Estudiando <b>${n.i} ${n.n}</b>: faltan ${Math.ceil(s.inv.dur-s.inv.t)} s (cierra la ventana para que avance)<div class="barra"><b style="width:${s.inv.t/s.inv.dur*100}%"></b></div></div>`; }
+    else if (s.inv) { const n=NODOS[s.inv.id]; h+=`<div class="t ahora">⏳ Estudiando <b>${n.i} ${n.n}</b>: faltan ${Math.ceil(s.inv.dur-s.inv.t)} s<div class="barra"><b style="width:${s.inv.t/s.inv.dur*100}%"></b></div></div>`; }
     else if (ya.length) h+=`<div class="ahora"><b>Puedes estudiar ahora</b><div class="chips">${ya.sort((a,b)=>(caro(a)?1:0)-(caro(b)?1:0)).map(n=>`<button class="chip ${caro(n)?'caro':'ya'}" data-a="inv:${n.id}"><b>${n.i} ${n.n}</b><small>${caro(n)?'te falta '+caro(n):n.ayuda}</small></button>`).join('')}</div></div>`;
     h+=`<div class="pestanas">${[['edificios','🏗️ Abrir edificios'],['mejoras','⭐ Mejoras']].map(([k,n])=>`<button data-a="esc:${k}" class="${pestEscuela===k?'on':''}">${n}</button>`).join('')}</div>`;
     return h+'<p class="pista">Se lee de izquierda a derecha: cada avance abre el siguiente ➜</p>'+arbol(pestEscuela==='edificios'?DESBLOQUEOS:RAMAS);
