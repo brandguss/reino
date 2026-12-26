@@ -114,6 +114,7 @@ export function crearEmisarios(A) {
       if (p.tipo === 'tributo') rel(-18); else if (p.tipo === 'alianza') rel(-10); else if (p.tipo === 'ayuda' || p.tipo === 'unirse') rel(-10); else if (p.tipo !== 'regalo') rel(-2);
       A.cronica(`✋ Rechazaste la propuesta de ${p.nombre}.`);
     }
+    A.respondiste?.(p, si);
     sacar(p);
   }
 

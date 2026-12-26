@@ -245,6 +245,12 @@
   #carta p{margin:6px 0;font-size:1.05em} #carta small{opacity:.75} #carta .q{font-size:1.05em}
   #carta .bs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px} #carta button{display:block;width:100%;height:auto;min-width:0;margin:0;text-align:center;line-height:1.25;padding:10px 4px;border-radius:9px;border:0;background:#4f7d3a;color:#fff;font-weight:700;cursor:pointer} #carta button.no{background:#8a7452}
   #peticiones{position:absolute;left:0;top:0;width:0;height:0}
+  .ico{width:1.3em;height:1.3em;vertical-align:-0.3em} #dock .ico{width:28px;height:28px}
+  #flecha{display:none;position:absolute;left:50%;top:104px;transform:translateX(-50%);z-index:6;align-items:center;gap:8px;background:#7a1f16ee;color:#fff;border:2px solid #ffb35c;border-radius:22px;padding:6px 14px;font-weight:700;white-space:nowrap;cursor:pointer}
+  #flecha i{font-style:normal;font-size:20px;display:inline-block}
+  #parte{display:none;position:absolute;left:50%;top:28%;transform:translateX(-50%);z-index:25;width:min(320px,80%);text-align:center;background:#f4e8c8;color:#3a2a14;border:2px solid #a8842f;border-radius:14px;padding:12px;box-shadow:0 10px 30px #000a;line-height:1.5}
+  #parte small{display:block;opacity:.6;margin-top:4px}
+  .final{margin-top:10px;max-height:34vh;overflow:auto;text-align:left;font-size:13px;line-height:1.5;background:#0005;border-radius:10px;padding:8px 10px}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -267,6 +273,6 @@
 <div id="sala"></div>
 <div id="telon"></div>
 <div id="menu"><div class="fondo"><span class="sol"></span><span class="nube" style="top:9%;animation-duration:70s;animation-delay:-0s"></span><span class="nube" style="top:22%;animation-duration:95s;animation-delay:-23s"></span><span class="nube" style="top:36%;animation-duration:60s;animation-delay:-30s"></span><svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice"><path fill="#1f2b2a" d="M0 300V190C90 150 170 165 250 185S400 215 470 180L520 172V95h14V80h12v15h12V80h12v15h14v45h40V55h14V38h13v17h14V38h13v17h14v-17h13v17h-1v85h40V95h14V80h12v15h12V80h12v15h14v77l50 8c70 35 150 20 220 0s170-35 260-5v130Z"/><path fill="#121a14" d="M0 300V255C180 215 330 265 520 250S880 205 1200 255v45Z"/></svg><span class="chispa" style="left:44%;animation-duration:9s;animation-delay:-6s"></span><span class="chispa" style="left:86%;animation-duration:7s;animation-delay:-1s"></span><span class="chispa" style="left:71%;animation-duration:8s;animation-delay:-5s"></span><span class="chispa" style="left:77%;animation-duration:7s;animation-delay:-14s"></span><span class="chispa" style="left:67%;animation-duration:10s;animation-delay:-0s"></span><span class="chispa" style="left:14%;animation-duration:13s;animation-delay:-6s"></span><span class="chispa" style="left:11%;animation-duration:10s;animation-delay:-1s"></span><span class="chispa" style="left:73%;animation-duration:13s;animation-delay:-0s"></span><span class="chispa" style="left:75%;animation-duration:8s;animation-delay:-3s"></span><span class="chispa" style="left:83%;animation-duration:7s;animation-delay:-9s"></span><span class="chispa" style="left:77%;animation-duration:13s;animation-delay:-0s"></span><span class="chispa" style="left:31%;animation-duration:7s;animation-delay:-8s"></span><span class="chispa" style="left:20%;animation-duration:11s;animation-delay:-6s"></span><span class="chispa" style="left:21%;animation-duration:15s;animation-delay:-1s"></span></div><div class="caja"><h1>REINO</h1><div id="menucuerpo"><div class="mcarga"><p>Cargando el mundo…</p><u><s style="width:4%"></s></u></div></div></div></div>
-<script type="module" src="./juego.js?v=21"></script>
+<script type="module" src="./juego.js?v=22"></script>
 </body>
 </html>
