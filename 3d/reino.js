@@ -218,13 +218,17 @@ export function crearReino(A) {
   function furia(seg, sana) { S().furia=seg; if (sana) A.unidades.filter(u=>u.equipo===0&&A.esSoldado(u)).forEach(u=>u.vida=u.max); }
   const porReparar = e => ({madera:Math.max(5, Math.ceil((e.max-e.vida)/12))});
 
-  function panelEdificio(e) {
-    let h=`<h3>Nivel ${e.nivel} de 5 ${'★'.repeat(e.nivel)}</h3>`;
+  function panelEdificio(e, parte) {
+    let h='';
+    if (parte==='editar') {
+    h+=`<h3>Nivel ${e.nivel} de 5 ${'★'.repeat(e.nivel)}</h3>`;
     if (e.tipo!=='muralla' && e.nivel<5 && !e.cola.includes('nivel')) { const c=costeNivel(e); h+=A.boton('nivel','⬆️','Mejorar a nivel '+(e.nivel+1), A.costeTexto(c)+' · más resistencia, puestos y rendimiento', A.falta(c)?'Te falta '+A.falta(c): A.eq(0).era<Math.min(3,e.nivel)?'Requiere la era '+A.ERAS[Math.min(3,e.nivel)]:''); }
+    if (e.vida<e.max-1) { const c=porReparar(e); h+=A.boton('reparar','🔧','Reparar',A.costeTexto(c), A.falta(c)?'Te falta '+A.falta(c):''); }
+    } else {
     const l=ACCIONES[e.tipo]||[];
     if (l.length) h+='<h3>Acciones</h3>';
     for (const [id,i,n,coste,,nota] of l) { const esp=e.cds?.[id]||0; h+=A.boton('accion:'+id,i,n,(Object.keys(coste).length?A.costeTexto(coste)+' · ':'')+(esp>0?`listo en ${Math.ceil(esp)} s`:nota), esp>0?'Espera un momento':A.falta(coste)?'Te falta '+A.falta(coste):''); }
-    if (e.vida<e.max-1) { const c=porReparar(e); h+=A.boton('reparar','🔧','Reparar',A.costeTexto(c), A.falta(c)?'Te falta '+A.falta(c):''); }
+    }
     return h;
   }
 
@@ -255,6 +259,7 @@ export function crearReino(A) {
   function boton(a, v, v2) {
     const s=S(), R=A.eq(0).res, sel=A.seleccion;
     const paga=c=>{ if (A.falta(c)) { A.avisa('Te falta '+A.falta(c)); return false; } for (const k in c) R[k]-=c[k]; return true; };
+    if (a==='esc') { pestEscuela=v; pintar(true); return true; }
     if (a==='sala') { sala = sala===v?'':v; pintar(true); return true; }
     if (a==='nivel') { const e=sel[0], c=costeNivel(e); if (e.cola.length>=5) A.avisa('La fila está llena'); else if (paga(c)) e.cola.push('nivel'); return true; }
     if (a==='accion') { const e=sel[0], x=ACCIONES[e.tipo].find(x=>x[0]===v); if (paga(x[3])) { e.cds=e.cds||{}; e.cds[v]=x[4]; x[6](e); A.sfx.listo(); A.avisa(x[2]); } return true; }
@@ -303,14 +308,47 @@ export function crearReino(A) {
     return h+A.boton('soltar','↩️','Volver','');
   }
   const bt = (a,texto,activo,no) => `<button data-a="${a}" class="${activo?'on':''}${no?' no':''}" data-porque="${no||''}">${texto}</button>`;
+  let pestEscuela='edificios';
+  const sabido = n => tiene(n.id) || (S().libre && n.abre);
+  const eraDe = n => n.era||(n.k>=4?3:n.k>=2?2:1);
+  const todos = () => [...DESBLOQUEOS, ...RAMAS].flatMap(x=>x.nodos.map(n=>NODOS[n[0]]));
+  // lo que ya se puede estudiar (sin contar el precio)
+  const listos = () => todos().filter(n=>!sabido(n) && (!n.previo||tiene(n.previo)) && A.eq(0).era>=eraDe(n));
+  const disponibles = () => (S().libre||hayEscuela()) ? listos().filter(n=>!A.falta(costeNodo(n))) : [];
+  const AW=164, AH=86, GX=38, GY=12;
+  // columnas = qué tan lejos está en la cadena; los hermanos se abren hacia abajo
+  function arbol(grupos) {
+    let h='';
+    for (const g of grupos) {
+      const nodos=g.nodos.map(n=>NODOS[n[0]]), hijos=id=>nodos.filter(n=>n.previo===id), sitio={}; let fila=0, ancho=1;
+      const poner=(n,col)=>{ sitio[n.id]=[col,fila]; ancho=Math.max(ancho,col+1); hijos(n.id).forEach((x,k)=>{ if (k) fila++; poner(x,col+1); }); };
+      nodos.filter(n=>!n.previo).forEach((n,k)=>{ if (k) fila++; poner(n,0); });
+      const W=ancho*AW+(ancho-1)*GX, H=(fila+1)*AH+fila*GY;
+      const lineas=nodos.filter(n=>n.previo).map(n=>{ const [c,f]=sitio[n.id], [pc,pf]=sitio[n.previo], x1=pc*(AW+GX)+AW, y1=pf*(AH+GY)+AH/2, x2=c*(AW+GX), y2=f*(AH+GY)+AH/2, m=x2-GX/2, v=sabido(NODOS[n.previo])?'viva':'';
+        return `<path class="${v}" d="M${x1} ${y1}H${m}V${y2}H${x2-7}"/><path class="punta ${v}" d="M${x2-8} ${y2-5}L${x2} ${y2}L${x2-8} ${y2+5}Z"/>`; }).join('');
+      const cajas=nodos.map(n=>{ const [c,f]=sitio[n.id], ok=sabido(n), curso=S().inv?.id===n.id, no=ok||curso?'':porQueNodo(n);
+        const abierto=listos().includes(n), clase=ok?'hecho':curso?'curso':!abierto?'cerrado':no?'caro':'ya';
+        const pie=ok?'✅ Aprendido':curso?'⏳ Estudiando…':!abierto?(n.previo&&!tiene(n.previo)?'🔒 pide '+NODOS[n.previo].n:'🔒 era '+A.ERAS[eraDe(n)]):A.costeTexto(costeNodo(n));
+        return `<button class="nodo ${clase}" style="left:${c*(AW+GX)}px;top:${f*(AH+GY)}px" data-a="inv:${n.id}"${no?` data-porque="${no}"`:''}><b>${n.i} ${n.n}</b><small>${n.ayuda}</small><small class="pie">${pie}</small></button>`; }).join('');
+      h+=`<h3>${g.n}</h3><div class="arbol"><div style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${lineas}</svg>${cajas}</div></div>`;
+    }
+    return h;
+  }
+  function escuela() {
+    const s=S(), hay=s.libre||hayEscuela(), ya=hay&&!s.inv?listos():[], caro=n=>A.falta(costeNodo(n));
+    let h=`<h2>🏫 Escuela del reino</h2>`;
+    if (!hay) h+='<div class="t">Construye la <b>Escuela</b> (con 14 habitantes) para estudiar.</div>';
+    else if (s.inv) { const n=NODOS[s.inv.id]; h+=`<div class="t ahora">⏳ Estudiando <b>${n.i} ${n.n}</b>: faltan ${Math.ceil(s.inv.dur-s.inv.t)} s (cierra la ventana para que avance)<div class="barra"><b style="width:${s.inv.t/s.inv.dur*100}%"></b></div></div>`; }
+    else if (ya.length) h+=`<div class="ahora"><b>Puedes estudiar ahora</b><div class="chips">${ya.sort((a,b)=>(caro(a)?1:0)-(caro(b)?1:0)).map(n=>`<button class="chip ${caro(n)?'caro':'ya'}" data-a="inv:${n.id}"><b>${n.i} ${n.n}</b><small>${caro(n)?'te falta '+caro(n):n.ayuda}</small></button>`).join('')}</div></div>`;
+    h+=`<div class="pestanas">${[['edificios','🏗️ Abrir edificios'],['mejoras','⭐ Mejoras']].map(([k,n])=>`<button data-a="esc:${k}" class="${pestEscuela===k?'on':''}">${n}</button>`).join('')}</div>`;
+    return h+'<p class="pista">Se lee de izquierda a derecha: cada avance abre el siguiente ➜</p>'+arbol(pestEscuela==='edificios'?DESBLOQUEOS:RAMAS);
+  }
   function contenido() {
     const s=S();
     if (sala==='reino') return A.contenidoReino();
     if (sala==='familia') return A.contenidoFamilia();
     if (sala==='objetos') return A.contenidoObjetos();
-    if (sala==='ciencia') { const nodo=id=>{ const n=NODOS[id], ok=tiene(id)||(s.libre&&n.abre), no=ok?'':porQueNodo(n); return bt('inv:'+id, `<b>${ok?'✅':n.i} ${n.n}</b><small>${n.ayuda}</small>${ok?'':`<small>${s.inv?.id===id?'estudiando…':A.costeTexto(costeNodo(n))}</small>`}`, ok||s.inv?.id===id, no&&!ok&&s.inv?.id!==id?no:''); };
-      const columnas=lista=>'<div class="ramas">'+lista.map(r=>`<div><h3>${r.n}</h3>`+r.nodos.map(([id])=>nodo(id)).join('<div class="flecha">▼</div>')+'</div>').join('')+'</div>';
-      return `<h2>🏫 Escuela del reino</h2><p>${!s.libre&&!hayEscuela()?'Construye la <b>Escuela</b> (con 14 habitantes) para estudiar.':s.inv?`Estudiando <b>${NODOS[s.inv.id].n}</b>: ${Math.ceil(s.inv.dur-s.inv.t)} s (se detiene mientras ves esta ventana)`:'Elige qué aprender. Cada avance abre el que tiene debajo.'}</p><h3>Nuevos edificios</h3>`+columnas(DESBLOQUEOS)+'<h3>Mejoras</h3>'+columnas(RAMAS); }
+    if (sala==='ciencia') return escuela();
     if (sala==='gobierno') return `<h2>🏛️ Gobierno del reino</h2><h3>Forma de gobierno (cambiar: 100 🪙)</h3><div class="rejilla">`+Object.entries(GOBIERNOS).map(([k,v])=>bt('gob:'+k,`<b>${v.i} ${k}</b><small>${v.nota}</small>`,s.gob===k)).join('')+`</div>${s.heredero?`<p>👶 Heredero: <b>${s.heredero}</b></p>`:''}<h3>Impuestos</h3><div class="rejilla">`
       +Object.entries(IMPUESTOS).map(([k,v])=>bt('imp:'+k,`<b>${v.i} ${k}</b><small>oro x${v.oro} · ánimo ${v.animo>0?'+':''}${v.animo}</small>`,s.imp===k)).join('')+`</div><h3>Religión (60 🪙, pide iglesia)</h3><div class="rejilla">`
       +Object.entries(RELIGIONES).map(([k,v])=>bt('fe:'+k,`<b>${v.i} ${k}</b><small>${v.nota}</small>`,s.religion===k)).join('')+`</div><h3>Personas influyentes (regalo: 60 🪙)</h3><div class="rejilla">`
@@ -324,7 +362,7 @@ export function crearReino(A) {
     const el=document.getElementById('sala');
     if (!sala) { el.style.display='none'; ultimoSala=''; return; }
     const h=`<div class="caja"><button data-a="sala:${sala}" class="cerrar">✖ Cerrar y seguir</button>${contenido()}</div>`;
-    if (h!==ultimoSala || fuerzaPintar) { const y=el.firstElementChild?.scrollTop||0; el.innerHTML=ultimoSala=h; el.firstElementChild.scrollTop=y; }
+    if (h!==ultimoSala || fuerzaPintar) { const y=el.firstElementChild?.scrollTop||0, xs=[...el.querySelectorAll('.arbol')].map(a=>a.scrollLeft); el.innerHTML=ultimoSala=h; el.firstElementChild.scrollTop=y; el.querySelectorAll('.arbol').forEach((a,k)=>a.scrollLeft=xs[k]||0); }
     el.style.display='flex';
   }
   function tarjeta() {
@@ -402,5 +440,5 @@ export function crearReino(A) {
 
   function regalarAvance() { const n=Object.values(NODOS).find(n=>!n.abre&&!tiene(n.id) && (!n.previo||tiene(n.previo))); if (!n) return ''; S().tech.push(n.id); return n.n; }
   return {falta:falta_, regalarAvance, bono, hostil, estadoInicial, nuevaPartida, cargarPartida, crear, tick, boton, panelEdificio, panelPuebloLibre, menuArriba, tarjeta, pintar, capa, mini, tocado, animarPueblos,
-    subirNivel, maxObreros, cronica, guerra, unir:n=>dueno(n,0,'paz'), diplomaciaDe:t=>diplomaciaDe(t), get sala(){return sala;}, cerrar(){ sala=''; pintar(); }, GOBIERNOS, tiene};
+    subirNivel, maxObreros, disponibles, estudiando:()=>S().inv, cronica, guerra, unir:n=>dueno(n,0,'paz'), diplomaciaDe:t=>diplomaciaDe(t), get sala(){return sala;}, cerrar(){ sala=''; pintar(); }, GOBIERNOS, tiene};
 }

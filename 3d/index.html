@@ -216,6 +216,27 @@
   body.movil.cajon #controles{display:none}
   body.movil.cajon #aviso{left:28%;max-width:42%}
   body.movil.cajon #recursos{right:calc(var(--der) + min(320px,46%) + 8px)}
+  /* ---------- pestañas y árbol de la Escuela ---------- */
+  .pestanas{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:2px 0}
+  .pestanas button,#lado .pestanas button,#sala .pestanas button{display:block;margin:0;text-align:center;font-weight:700;min-height:38px;border-radius:11px}
+  .pestanas button.on{background:linear-gradient(#f2c862,#b4821f);color:#1c1408}
+  .pista{margin:6px 0 0;color:#d8c69a;font-size:12px}
+  .ahora{margin:6px 0 10px}
+  .chips{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px}
+  #sala .chips button{flex:none;width:170px;margin:0;text-align:left;border-radius:12px}
+  #sala .chip.ya{border:2px solid #ffd86b;background:linear-gradient(#6b5320,#4a3712);box-shadow:0 0 12px #ffc85a66}
+  #sala .chip.caro{opacity:.7}
+  .arbol{overflow-x:auto;padding:2px 2px 8px} .arbol>div{position:relative}
+  .arbol svg{position:absolute;left:0;top:0;fill:none;stroke:#6b5a3a;stroke-width:3} .arbol svg path.viva{stroke:#e8c46a} .arbol svg .punta{fill:#6b5a3a;stroke:none} .arbol svg .punta.viva{fill:#e8c46a;stroke:none}
+  #sala .arbol .nodo{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:2px;width:164px;height:86px;margin:0;padding:5px 7px;border-radius:13px;line-height:1.2;text-align:center}
+  #sala .nodo b{font-size:13px} #sala .nodo small{font-size:10.5px} #sala .nodo .pie{font-weight:700;color:#f3e2b4}
+  #sala .nodo.hecho{background:linear-gradient(#3d6b34,#27451f);border-color:#8fd36f}
+  #sala .nodo.ya{background:linear-gradient(#7a5f22,#4e3a12);border:2px solid #ffd86b;box-shadow:0 0 12px #ffc85a77}
+  #sala .nodo.curso{border:2px solid #7ddc5a}
+  #sala .nodo.caro{border-color:#c9a24b;opacity:.85}
+  #sala .nodo.cerrado{opacity:.5;border-style:dashed}
+  body.movil #sala h2{font-size:17px;line-height:44px;margin:-44px 0 6px} body.movil .pista,body.movil .ahora>b{display:none} body.movil .ahora{margin:2px 0 5px} body.movil .chips{padding-top:2px}
+  body.movil #sala .chips button,body.movil #sala .pestanas button{min-height:34px;padding:4px 8px} body.movil #sala .caja h3{margin:4px 0}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -238,6 +259,6 @@
 <div id="sala"></div>
 <div id="telon"></div>
 <div id="menu"><div class="fondo"><span class="sol"></span><span class="nube" style="top:9%;animation-duration:70s;animation-delay:-0s"></span><span class="nube" style="top:22%;animation-duration:95s;animation-delay:-23s"></span><span class="nube" style="top:36%;animation-duration:60s;animation-delay:-30s"></span><svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice"><path fill="#1f2b2a" d="M0 300V190C90 150 170 165 250 185S400 215 470 180L520 172V95h14V80h12v15h12V80h12v15h14v45h40V55h14V38h13v17h14V38h13v17h14v-17h13v17h-1v85h40V95h14V80h12v15h12V80h12v15h14v77l50 8c70 35 150 20 220 0s170-35 260-5v130Z"/><path fill="#121a14" d="M0 300V255C180 215 330 265 520 250S880 205 1200 255v45Z"/></svg><span class="chispa" style="left:44%;animation-duration:9s;animation-delay:-6s"></span><span class="chispa" style="left:86%;animation-duration:7s;animation-delay:-1s"></span><span class="chispa" style="left:71%;animation-duration:8s;animation-delay:-5s"></span><span class="chispa" style="left:77%;animation-duration:7s;animation-delay:-14s"></span><span class="chispa" style="left:67%;animation-duration:10s;animation-delay:-0s"></span><span class="chispa" style="left:14%;animation-duration:13s;animation-delay:-6s"></span><span class="chispa" style="left:11%;animation-duration:10s;animation-delay:-1s"></span><span class="chispa" style="left:73%;animation-duration:13s;animation-delay:-0s"></span><span class="chispa" style="left:75%;animation-duration:8s;animation-delay:-3s"></span><span class="chispa" style="left:83%;animation-duration:7s;animation-delay:-9s"></span><span class="chispa" style="left:77%;animation-duration:13s;animation-delay:-0s"></span><span class="chispa" style="left:31%;animation-duration:7s;animation-delay:-8s"></span><span class="chispa" style="left:20%;animation-duration:11s;animation-delay:-6s"></span><span class="chispa" style="left:21%;animation-duration:15s;animation-delay:-1s"></span></div><div class="caja"><h1>REINO</h1><div id="menucuerpo"><div class="mcarga"><p>Cargando el mundo…</p><u><s style="width:4%"></s></u></div></div></div></div>
-<script type="module" src="./juego.js?v=18"></script>
+<script type="module" src="./juego.js?v=19"></script>
 </body>
 </html>
