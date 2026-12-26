@@ -133,18 +133,32 @@ export function crearMundo2(A) {
     else { s.civil.t++; const l=rebeldes(), c=A.castilloDe(0); if (!l.length) finCivil('victoria'); else if (c) { const [x,z]=A.sitio(c); l.forEach(u=>{ if (!u.orden&&!u.obj) u.orden={tipo:'atacar',x,z}; }); } }
     rIA++; if (rIA%40===0) comercio(); if (rIA%20===0) caracter(); if (rIA%240===0 && s.tiempo>420) bandidos();
     if (s.guia>=0) revisarGuia();
+    revisarMetas();
   }
 
   // ---------- guía inicial ----------
   const PASOS = [
-    ['Toca 👥 (Mi gente) y reparte a tus aldeanos con ➕ y ➖.', ()=>A.viendoGente()],
-    ['Construye una 🏠 Casa: tendrás lugar para más gente.', ()=>A.hay('casa')],
-    ['Pon un 🪚 Aserradero junto al bosque o una 🌾 Granja.', ()=>A.hay('aserradero')||A.hay('granja')],
-    ['Construye un ⚔️ Cuartel para formar soldados.', ()=>A.hay('cuartel')],
-    ['Selecciona el cuartel y entrena un 🗡️ Espadachín.', ()=>A.unidades.filter(u=>u.equipo===0&&u.tipo==='espada').length>=3],
-    ['Abre 🤝 Mundo: conoce a tus rivales y a los pueblos libres.', ()=>A.sala()==='mundo'],
-    ['¡Listo! Guarda comida antes del invierno y cuida el ánimo para evitar una guerra civil.', ()=>false]
+    ['Toca 👥 (Gente) y reparte a tus aldeanos con ➕ y ➖.', ()=>A.viendoGente()],
+    ['En Construir → 🏘️ Pueblo, levanta una 🏠 Casa.', ()=>A.hay('casa')],
+    ['Pon otra 🏠 Casa pegada a la primera: el cuadro se pone amarillo y se combinan.', ()=>A.modulosMax()>1],
+    ['En 🌾 Economía, pon una Granja.', ()=>A.hay('granja')],
+    ['Pega una 🍞 Panadería a la granja: los vecinos se dan bonos.', ()=>A.vecindades()>0],
+    ['En 🏘️ Pueblo toca 🛣️ Camino: un toque donde empieza y otro donde termina.', ()=>A.cuadrosVia()>=6],
+    ['En ⚔️ Militar, construye un Cuartel.', ()=>A.hay('cuartel')],
+    ['Selecciona el cuartel y entrena 3 soldados.', ()=>A.soldados()>=3],
+    ['¡Listo! Sigue los 🎯 objetivos y guarda comida antes del invierno.', ()=>false]
   ];
+  const METAS = [
+    {n:'Aldea', premio:{madera:150,piedra:80}, l:[['Combina 2 casas u otro edificio',()=>A.modulosMax()>=2],['Traza 12 cuadros de camino',()=>A.cuadrosVia()>=12],['Llega a 14 habitantes',()=>A.habitantes()>=14]]},
+    {n:'Villa', premio:{oro:150,hierro:80}, l:[['Ten 2 edificios con bono de vecindad',()=>A.vecindades()>=2],['Mejora un edificio a nivel 3',()=>A.nivelMax()>=3],['Reúne 8 soldados',()=>A.soldados()>=8]]},
+    {n:'Reino', premio:{comida:400,oro:200}, l:[['Combina un edificio al máximo (×4)',()=>A.modulosMax()>=4],['Reúne 20 soldados',()=>A.soldados()>=20],['Levanta la 🏛️ Maravilla',()=>A.hay('maravilla')]]}
+  ];
+  let verMetas=false;
+  function revisarMetas() {
+    const s=S(); s.meta=s.meta||0; s.logros=s.logros||[]; const M=METAS[s.meta]; if (!M) return;
+    M.l.forEach(([t,ok],k)=>{ if (!s.logros[k] && ok()) { s.logros[k]=true; A.avisa('🎯 Objetivo cumplido: '+t); } });
+    if (M.l.every((x,k)=>s.logros[k])) { const R=A.res(); for (const [r,v] of Object.entries(M.premio)) R[r]+=v; A.pregonar(`¡Objetivos de ${M.n} completos!`); s.meta++; s.logros=[]; verMetas=false; }
+  }
   let guiaDesde=0, htmlGuia='';
   function revisarGuia() {
     const s=S(); if (s.guia<PASOS.length-1) { if (PASOS[s.guia][1]()) { s.guia++; guiaDesde=s.tiempo; } }
@@ -152,10 +166,12 @@ export function crearMundo2(A) {
   }
   function pintarGuia() {
     const s=S(), el=document.getElementById('guia'); if (!el) return;
-    const tapada=(innerWidth<760 || document.body.classList.contains('movil')) && document.getElementById('tarjeta')?.offsetHeight>10;
+    const tapada=(innerWidth<760 || document.body.classList.contains('movil')) && document.getElementById('tarjeta')?.offsetHeight>90;
     const h = !s || s.guia===undefined || s.guia<0 || A.sala() || tapada ? '' : `<b>📘 Guía ${s.guia+1}/${PASOS.length}</b> ${PASOS[s.guia][0]} <button data-a="sinGuia">Cerrar</button>`;
+    const M = s && !h && !A.sala() && !tapada && (s.guia===undefined||s.guia<0) && METAS[s.meta||0];
+    const metas = !M ? '' : `<div class="metas"><button data-a="objetivos">🎯 ${M.n} ${(s.logros||[]).filter(Boolean).length}/${M.l.length} ${verMetas?'▾':'▸'}</button>${verMetas?M.l.map(([t],k)=>`<br>${s.logros?.[k]?'✅':'⬜'} ${t}`).join(''):''}</div>`;
     const civil = s?.civil ? `<div class="civil">⚔️ Guerra civil de ${s.civil.cabeza}: quedan ${rebeldes().length} rebeldes <button data-a="pacto">🕊️ Pactar (150 🌽 150 🪙)</button></div>` : '';
-    const todo=(h?`<div>${h}</div>`:'')+civil; if (todo!==htmlGuia) el.innerHTML=htmlGuia=todo;
+    const todo=(h?`<div>${h}</div>`:'')+metas+civil; if (todo!==htmlGuia) el.innerHTML=htmlGuia=todo;
   }
 
   // ---------- música generada ----------
@@ -178,12 +194,13 @@ export function crearMundo2(A) {
   function boton(a) {
     const s=S();
     if (a==='sinGuia') { s.guia=-1; return true; }
+    if (a==='objetivos') { verMetas=!verMetas; return true; }
     if (a==='pacto') { const R=A.res(); if (R.comida<150||R.oro<150) A.avisa('Te falta comida u oro para pactar'); else { R.comida-=150; R.oro-=150; finCivil('pacto'); } return true; }
     return false;
   }
   function nuevaPartida() {
     const s=S(), l=Object.keys(PERSONALIDADES).sort(()=>Math.random()-0.5);
-    [1,2,3].forEach((t,k)=>A.eq(t).perso=l[k]); s.guia=0; s.ultEst=0; guiaDesde=0; rIA=0;
+    [1,2,3].forEach((t,k)=>A.eq(t).perso=l[k]); s.guia=0; s.meta=0; s.logros=[]; verMetas=false; s.ultEst=0; guiaDesde=0; rIA=0;
   }
   return {tick, boton, caravana, pintarGuia, musica, nuevaPartida, estacion:actual, multComida, levantamiento, mandarCaravana, comercio, rebeldes};
 }

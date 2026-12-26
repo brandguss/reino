@@ -111,6 +111,14 @@
   body.movil #menu{padding:6px}
   body.movil #menu .caja{width:min(640px,100%);padding:12px}
   body.movil #menu h1{font-size:22px}
+  #via{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;z-index:6;display:none;gap:8px;align-items:center;background:#1d160ef5;border:2px solid #e8c46a;border-radius:14px;padding:8px 10px;color:#f6ecd6;white-space:nowrap}
+  #via span{display:flex;flex-direction:column;min-width:150px;font-size:13px} #via small{font-size:11px;opacity:.85}
+  #via button{display:block;flex:none;text-align:center;white-space:nowrap;width:auto;margin:0;padding:8px 12px;min-height:42px} #via button.on{background:#e8a23a;color:#2a2016} #via button.si{background:#3f8f46;color:#fff}
+  body.movil #via{bottom:8px;max-width:calc(100% - 20px)}
+  .cats{display:flex;gap:4px;margin:0 0 6px} #lado .cats button{flex:1;display:block;margin:0;padding:7px 2px;font-size:11px;text-align:center;min-height:36px} #lado .cats button.on{background:#c9a24b;color:#21180d}
+  #guia .metas{align-self:flex-start;font-size:12px;line-height:1.7} #guia .metas button{margin:0}
+  #tarjeta.chica{width:230px!important;padding:4px} #tarjeta.chica button{margin:0}
+  body.trazando #guia{display:none}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -128,8 +136,9 @@
 <div id="controles"></div>
 <div id="dock"></div>
 <div id="obra"></div>
+<div id="via"></div>
 <div id="sala"></div>
 <div id="menu"><div class="caja"><h1>🏰 Reino 3D</h1><div id="menucuerpo">Cargando el mundo…</div></div></div>
-<script type="module" src="./juego.js?v=11"></script>
+<script type="module" src="./juego.js?v=12"></script>
 </body>
 </html>
