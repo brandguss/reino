@@ -2,7 +2,7 @@
 // REINO 3D — sociedad: pan y armas, familias, dinastía, héroes, maravilla,
 // campaña, mercado, espionaje, naturaleza, animales y crónica del reino
 // ============================================================================
-import {CULTURAS_ARQ} from './realista.js?v=5';
+import {CULTURAS_ARQ} from './realista.js?v=6';
 
 const APELLIDOS=['Robles','Salas','Montes','Vega','Lara','Ríos','Ortega','Cruz','Nájera','Ibarra','Duarte','Quiroga','Solís','Bravo','Arriaga','Ledezma'];
 const PILA=['Alba','Bruno','Citlali','Darío','Elena','Fermín','Gala','Héctor','Itzel','Julián','Lucía','Mateo','Nayeli','Oriol','Paz','Ramiro','Sofía','Tadeo','Ximena','Yago'];
@@ -44,7 +44,7 @@ export function crearSociedad(A) {
   function muereRey() {
     const s=so(); A.pregonar(`Ha muerto ${s.rey.nombre}. ¡El trono está vacío!`); A.cronica(`⚱️ Murió ${s.rey.nombre} a los ${Math.floor(s.rey.edad)} años.`);
     const l=[herederoNuevo(), herederoNuevo()]; if (S().heredero) l[0]={nombre:S().heredero, edad:20, rasgo:uno(RASGOS_REY)}; S().heredero=null;
-    s.disputa={l, t:60}; s.rey=null;
+    s.disputa={l, t:0}; s.rey=null;   // el consejo decide solo, sin preguntar
   }
   function elegirHeredero(k, solo) {
     const s=so(); if (!s.disputa) return; const elegido=s.disputa.l[k], otro=s.disputa.l[1-k]; s.disputa=null;

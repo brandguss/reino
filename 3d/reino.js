@@ -3,6 +3,8 @@
 // gobierno, influyentes, diplomacia, pueblos libres, religión, sucesos y barcos
 // ============================================================================
 
+const PREGUNTAS = false;   // sin sucesos ni peticiones emergentes por ahora
+
 export const EDIFICIOS_EXTRA = {
   juzgado: {n:'Juzgado', i:'⚖️', modelo:'home_B', escala:1.25, vida:600, era:2, t:20, coste:{madera:120,piedra:80}, obreros:1, ayuda:'juicios y menos delitos'},
   puerto:  {n:'Puerto', i:'⚓', modelo:'market', vida:600, era:1, t:20, coste:{madera:140}, junta:true, junto:['agua'], entrena:['barco'], obreros:1, ayuda:'en la orilla · pide Navegación'}
@@ -309,6 +311,7 @@ export function crearReino(A) {
     if (s.inv) { s.inv.t+=dt*(1+bono(0,'saber')); if (s.inv.t>=s.inv.dur) { const n=NODOS[s.inv.id]; s.tech.push(s.inv.id); s.inv=null; cronica(`🔬 Se descubrió ${n.n}.`); A.avisa(`🔬 ${n.n}: ${n.ayuda}`); A.sfx.listo(); } }
     for (const p of s.pueblos) if (p.cd>0) p.cd-=dt;
     for (let t=1;t<4;t++) { const d=s.dip[t]; if (d.estado==='tregua') { d.t-=dt; if (d.t<=0) { d.estado='paz'; cronica(`⌛ Terminó la tregua con ${A.EQUIPOS[t].nombre}.`); A.avisa(`Terminó la tregua con ${A.EQUIPOS[t].nombre}`); } } }
+    if (!PREGUNTAS) { s.suceso=null; s.pide=null; s.rSuceso=60; s.rPide=60; }
     s.rSuceso-=dt; if (s.rSuceso<=0 && !s.suceso) { s.rSuceso=(hayJuzgado()?110:80); s.suceso={k:A.azar(SUCESOS.length), t:40}; A.sfx.listo(); }
     if (s.suceso) { s.suceso.t-=dt; if (s.suceso.t<=0) { cronica(`${SUCESOS[s.suceso.k][0]} Nadie atendió.`); A.animo(-4); s.suceso=null; } }
     s.rPide-=dt; if (s.rPide<=0 && !s.pide) { s.rPide=120; s.pide={k:A.azar(INFLUYENTES.length), t:45}; }
