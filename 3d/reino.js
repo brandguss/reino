@@ -288,6 +288,10 @@ export function crearReino(A) {
   const hayJuzgado = () => A.edificios.some(e=>e.equipo===0&&e.tipo==='juzgado'&&e.listo);
 
   // ---------- paneles ----------
+  // tarjetas de los reinos rivales para el cajón de Diplomacia
+  function diplomaciaDe(t) { const s=S(), d=s.dip[t], c='#'+A.EQUIPOS[t].hex.toString(16).padStart(6,'0'), v=A.eq(t).vivo;
+    return `<div class="t carta" style="border-left-color:${c}"><div class="cab"><i>⚑</i><div><b>${A.EQUIPOS[t].nombre}</b><small>${!v?'derrotado':d.estado.toUpperCase()+' · confianza '+Math.round(d.rel)}</small></div></div><div class="barra"><b style="width:${d.rel}%"></b></div><small>Su ejército ${fuerza(t)} · el tuyo ${fuerza(0)}</small>`
+      +(v?'<div class="seis">'+[['regalo','🎁','Regalo'],['tregua','🏳️','Tregua'],['alianza','🤝','Alianza'],['boda','💍','Boda'],['tributo','💰','Tributo'],['guerra','⚔️','Guerra']].map(([k,i,n])=>`<button data-a="dip:${k}:${t}">${i}<small>${n}</small></button>`).join('')+'</div>':'')+'</div>'; }
   function menuArriba() { const s=S(); return `<div class="fila">`+[['reino','👑','Reino'],['familia','👨‍👩‍👧','Familia'],['objetos','🎒','Objetos'],['gobierno','🏛️','Gobierno'],['ciencia','🏫','Escuela'],['mundo','🤝','Mundo'],['cronica','📜','Crónica']].map(([k,i,n])=>`<button data-a="sala:${k}">${i}<small>${n}</small></button>`).join('')+'</div>'+(s.inv?`<div class="t">🔬 ${NODOS[s.inv.id].n}<div class="barra"><b style="width:${s.inv.t/s.inv.dur*100}%"></b></div></div>`:''); }
   function panelPuebloLibre(n) {
     const p=S().pueblos[n]; if (!p) return '';
@@ -398,5 +402,5 @@ export function crearReino(A) {
 
   function regalarAvance() { const n=Object.values(NODOS).find(n=>!n.abre&&!tiene(n.id) && (!n.previo||tiene(n.previo))); if (!n) return ''; S().tech.push(n.id); return n.n; }
   return {falta:falta_, regalarAvance, bono, hostil, estadoInicial, nuevaPartida, cargarPartida, crear, tick, boton, panelEdificio, panelPuebloLibre, menuArriba, tarjeta, pintar, capa, mini, tocado, animarPueblos,
-    subirNivel, maxObreros, cronica, guerra, get sala(){return sala;}, cerrar(){ sala=''; pintar(); }, GOBIERNOS, tiene};
+    subirNivel, maxObreros, cronica, guerra, unir:n=>dueno(n,0,'paz'), diplomaciaDe:t=>diplomaciaDe(t), get sala(){return sala;}, cerrar(){ sala=''; pintar(); }, GOBIERNOS, tiene};
 }

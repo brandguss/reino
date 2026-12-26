@@ -175,6 +175,47 @@
   @keyframes corre{from{transform:translateX(-180px)}to{transform:translateX(110vw)}}
   @keyframes sube{from{transform:translate(0,0);opacity:1}to{transform:translate(30px,-90vh);opacity:0}}
   @media (prefers-reduced-motion:reduce){#menu *{animation:none!important}}
+  /* ---------- HUD v2: cajones con cabecera, secciones y tarjetas ---------- */
+  :root{--vidrio:linear-gradient(180deg,rgba(38,29,18,.94),rgba(20,15,9,.94));--borde:rgba(233,196,106,.42)}
+  #recursos .grupo,#controles button{background:var(--vidrio)}
+  #recursos .grupo:nth-child(2){font-size:12px;opacity:.94}
+  #controles button{font-size:17px}
+  #dock{gap:4px;border-radius:22px;border-color:rgba(233,196,106,.6);box-shadow:0 8px 22px #000a,inset 0 1px 0 #ffffff14}
+  #dock button{position:relative;width:82px;background:transparent;border:1px solid transparent;transition:transform .15s,background .2s}
+  #dock button:hover{background:#ffffff12;transform:translateY(-2px)}
+  #dock button.on{background:linear-gradient(#f2c862,#b4821f);border-color:#ffe7a6;transform:translateY(-6px);box-shadow:0 8px 14px #000a}
+  #dock em{position:absolute;top:2px;right:8px;min-width:19px;height:19px;padding:0 4px;border-radius:10px;background:#57472d;color:#fff;font:800 11px/19px system-ui;font-style:normal}
+  #dock em.urge{background:#d8462f;animation:latido 1s ease-in-out infinite}
+  @keyframes latido{50%{transform:scale(1.28)}}
+  #lado{padding:0 10px 12px;gap:8px;border-radius:20px;border-color:rgba(233,196,106,.6)}
+  body.cajon #lado{animation:asoma .22s cubic-bezier(.2,.9,.3,1.15)}
+  @keyframes asoma{from{transform:translateX(30px);opacity:0}}
+  #lado>.cabeza{grid-column:1/-1;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;margin:0 -10px;padding:9px 12px;background:linear-gradient(#4a371c,#2d2112);border-bottom:2px solid var(--oro)}
+  .cabeza i{font-style:normal;font-size:22px} .cabeza b{flex:1;font:700 17px Georgia,serif;color:#ffe2a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #lado .cabeza button{display:block;width:34px;height:34px;margin:0;padding:0;text-align:center;border-radius:50%;background:#0006}
+  #lado>h3{display:flex;align-items:center;gap:8px;margin:8px 0 0;color:#f0cf7c}
+  #lado>h3::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,#d9b25a88,transparent)}
+  #lado>.t{background:#ffffff0d;border-color:#d9b25a33;border-radius:13px}
+  #lado>.vacio{text-align:center;color:#d8c69a;border-style:dashed}
+  #lado>button{background:linear-gradient(180deg,#4d3c24,#2c2114);border-color:#d9b25a55;box-shadow:0 3px 0 #0006;transition:transform .12s,filter .12s}
+  #lado>button:hover{transform:translateY(-2px)} #lado>button:active{transform:translateY(2px);box-shadow:none}
+  #lado>button.on{background:linear-gradient(#f2c862,#b4821f)}
+  .carta{border-left:5px solid var(--oro)!important}
+  .carta .cab{display:flex;align-items:center;gap:9px} .carta .cab i{font-style:normal;font-size:26px} .carta .cab b,.carta .cab small{display:block}
+  .carta p{margin:6px 0} .carta>small{color:#d8c69a;font-size:11px}
+  .carta .par{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px}
+  .carta .par button{display:block;margin:0;text-align:center;font-weight:800;min-height:40px} .carta .si{background:linear-gradient(#59a94a,#2f6b27)} .carta .nop{background:linear-gradient(#a8503c,#6e2b1e)}
+  .carta .seis{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:8px}
+  .carta .seis button{display:flex;flex-direction:column;align-items:center;gap:0;margin:0;padding:5px 2px;font-size:18px;min-height:46px} .carta .seis small{font-size:10px}
+  .tropas{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+  .tropas span{display:flex;flex-direction:column;align-items:center;min-width:58px;font-size:22px} .tropas b{font-size:16px} .tropas small{font-size:10px;color:#d8c69a}
+  body.movil #lado{top:4px;bottom:4px;padding:0 7px 8px;gap:6px;width:min(320px,46%);z-index:3}
+  body.movil #lado>.cabeza{margin:0 -7px;padding:6px 9px}
+  body.movil #dock button{width:62px} body.movil #dock em{right:3px}
+  body.movil.cajon #dock{left:calc(50% - min(160px,23%))}
+  body.movil.cajon #controles{display:none}
+  body.movil.cajon #aviso{left:28%;max-width:42%}
+  body.movil.cajon #recursos{right:calc(var(--der) + min(320px,46%) + 8px)}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -197,6 +238,6 @@
 <div id="sala"></div>
 <div id="telon"></div>
 <div id="menu"><div class="fondo"><span class="sol"></span><span class="nube" style="top:9%;animation-duration:70s;animation-delay:-0s"></span><span class="nube" style="top:22%;animation-duration:95s;animation-delay:-23s"></span><span class="nube" style="top:36%;animation-duration:60s;animation-delay:-30s"></span><svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice"><path fill="#1f2b2a" d="M0 300V190C90 150 170 165 250 185S400 215 470 180L520 172V95h14V80h12v15h12V80h12v15h14v45h40V55h14V38h13v17h14V38h13v17h14v-17h13v17h-1v85h40V95h14V80h12v15h12V80h12v15h14v77l50 8c70 35 150 20 220 0s170-35 260-5v130Z"/><path fill="#121a14" d="M0 300V255C180 215 330 265 520 250S880 205 1200 255v45Z"/></svg><span class="chispa" style="left:44%;animation-duration:9s;animation-delay:-6s"></span><span class="chispa" style="left:86%;animation-duration:7s;animation-delay:-1s"></span><span class="chispa" style="left:71%;animation-duration:8s;animation-delay:-5s"></span><span class="chispa" style="left:77%;animation-duration:7s;animation-delay:-14s"></span><span class="chispa" style="left:67%;animation-duration:10s;animation-delay:-0s"></span><span class="chispa" style="left:14%;animation-duration:13s;animation-delay:-6s"></span><span class="chispa" style="left:11%;animation-duration:10s;animation-delay:-1s"></span><span class="chispa" style="left:73%;animation-duration:13s;animation-delay:-0s"></span><span class="chispa" style="left:75%;animation-duration:8s;animation-delay:-3s"></span><span class="chispa" style="left:83%;animation-duration:7s;animation-delay:-9s"></span><span class="chispa" style="left:77%;animation-duration:13s;animation-delay:-0s"></span><span class="chispa" style="left:31%;animation-duration:7s;animation-delay:-8s"></span><span class="chispa" style="left:20%;animation-duration:11s;animation-delay:-6s"></span><span class="chispa" style="left:21%;animation-duration:15s;animation-delay:-1s"></span></div><div class="caja"><h1>REINO</h1><div id="menucuerpo"><div class="mcarga"><p>Cargando el mundo…</p><u><s style="width:4%"></s></u></div></div></div></div>
-<script type="module" src="./juego.js?v=17"></script>
+<script type="module" src="./juego.js?v=18"></script>
 </body>
 </html>
