@@ -404,7 +404,7 @@ function porQueNo(equipo, tipo, i, x, z, op={}) {
   const d=EDIFICIOS[tipo];
   if (equipo===0) { const no=R.falta(tipo); if (no) return no; if (d.gente && !S.libre && poblacion(0)<d.gente) return `Junta ${d.gente} habitantes (tienes ${poblacion(0)})`; }
   else if (eq(equipo).era < d.era) return `Requiere la era ${ERAS[d.era]}`;
-  if (tipo==='puerto' && equipo===0 && !R.tiene('navegacion')) return 'Investiga Navegación';
+  if (tipo==='puerto' && equipo===0 && S.libre && !R.tiene('navegacion')) return 'Investiga Navegación';
   if (d.requiere && !edificios.some(b=>b.equipo===equipo&&b.tipo===d.requiere&&b.listo)) return `Primero construye: ${EDIFICIOS[d.requiere].n}`;
   if (i===undefined) return '';
   if (x===undefined) [x,z]=ajustar(tipo,...pos(i));
