@@ -4,7 +4,8 @@
 // ============================================================================
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {material, crearGeometrias, modeloEdificio, persona, crearSuelo, crearFronteras, CULTURAS_ARQ} from './realista.js?v=4';
+import {persona, cargarFiguras} from './figuras.js?v=1';
+import {material, crearGeometrias, modeloEdificio, crearSuelo, crearFronteras, CULTURAS_ARQ} from './realista.js?v=5';
 import {crearSociedad} from './sociedad.js?v=3';
 import {crearMundo2, PERSONALIDADES} from './mundo2.js?v=5';
 import {crearReino, EDIFICIOS_EXTRA, UNIDADES_EXTRA, INFLUYENTES} from './reino.js?v=5';
@@ -210,7 +211,7 @@ function uno3(al,a) { return a[(al()*a.length)|0]; }
 // ============================ ESCENA ============================
 const lienzo = $('vista'), capa = $('capa'), c2 = capa.getContext('2d');
 const render = new THREE.WebGLRenderer({canvas:lienzo, antialias:true, powerPreference:'high-performance'});
-render.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+render.setPixelRatio(Math.min(devicePixelRatio, 2));
 render.toneMapping = THREE.ACESFilmicToneMapping; render.toneMappingExposure = 1.05;
 render.shadowMap.enabled = true; render.shadowMap.type = THREE.PCFSoftShadowMap;
 const escena = new THREE.Scene(); escena.background = new THREE.Color(0x8fc4e8); escena.fog = new THREE.Fog(0x8fc4e8, 60, 130);
@@ -218,7 +219,7 @@ const camara = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
 const vistaCam = {x:0, z:0, dist:28, giro:0};
 const hemi = new THREE.HemisphereLight(0xdfefff, 0x54684a, 1.5); escena.add(hemi);
 const sol = new THREE.DirectionalLight(0xfff0d0, 2.2); sol.castShadow = true; sol.shadow.mapSize.set(2048,2048);
-Object.assign(sol.shadow.camera, {left:-38, right:38, top:38, bottom:-38, near:1, far:120}); sol.shadow.bias=-0.0006;
+Object.assign(sol.shadow.camera, {left:-38, right:38, top:38, bottom:-38, near:1, far:120}); sol.shadow.bias=-0.0004; sol.shadow.normalBias=0.025;
 escena.add(sol, sol.target);
 // ---------- celular: siempre en horizontal ----------
 const MOVIL = matchMedia('(pointer:coarse)').matches || /[?&]movil/.test(location.search);
@@ -245,13 +246,14 @@ function ponerCamara() {
   const k=lim((d-9)/26,0,1), alto=0.55+k*0.27, atras=0.82-k*0.18;
   camara.position.set(x + Math.sin(vistaCam.giro)*d*atras, d*alto, z + Math.cos(vistaCam.giro)*d*atras); camara.lookAt(x,0.4*(1-k),z);
   const m=lim(d*1.15,18,55); if (Math.abs(sol.shadow.camera.right-m)>2) { Object.assign(sol.shadow.camera,{left:-m,right:m,top:m,bottom:-m}); sol.shadow.camera.updateProjectionMatrix(); }
-  sol.target.position.set(x,0,z); sol.position.set(x+22, 40, z+14);
+  sol.target.position.set(x,0,z); sol.position.set(x+24, 34, z+20);
 }
 
 // ============================ MODELOS ============================
 let geo = {};
 async function cargar() {
   await new Promise(ok=>setTimeout(ok,30));    // deja pintar el menú antes de modelar
+  await cargarFiguras((n,t)=>{ $('menucuerpo').innerHTML=`Vistiendo a tu gente… ${Math.round(n*100/t)}%`; });
   geo = crearGeometrias();
   crearDetalle();
 }
@@ -303,7 +305,7 @@ function crearAgua() {
 }
 let alta = true;
 function calidad(v) {
-  alta=v; render.setPixelRatio(v?Math.min(devicePixelRatio,1.6):1); sol.castShadow=v; medir();
+  alta=v; render.setPixelRatio(v?Math.min(devicePixelRatio,2):1); sol.castShadow=v; medir();
   for (const n of ['mata','flor','arbusto','piedrita']) if (inst[n]) inst[n].visible=v;
 }
 
@@ -538,8 +540,7 @@ function crearUnidad(tipo, equipo, x, z, datos={}) {
   else {
     const estilo = ['espada','caballero'].includes(tipo) && u.id%7===0 ? 'guardia' : tipo;   // abanderados
     Object.assign(u, persona(estilo, u.id, equipo, estiloDe(equipo)));
-    if (tipo==='caballero') { u.montado=caballo([0x7a4a26,0x2f2722,0xd8cfc0,0x9a6b3f][u.id%4], EQUIPOS[equipo].hex); g.add(u.montado); u.o.position.set(0,0.34,-0.02); }
-    g.add(u.o);
+        g.add(u.o);
   }
   const a=new THREE.Mesh(aro, matAro[equipo]); a.position.y=0.03; if (tipo==='caballero'||tipo==='catapulta') a.scale.setScalar(1.6); g.add(a);
   u.marca=new THREE.Mesh(aroSel, matSel); u.marca.position.y=0.04; u.marca.visible=false; g.add(u.marca);
@@ -548,7 +549,6 @@ function crearUnidad(tipo, equipo, x, z, datos={}) {
 }
 function animar(u, nombre, ritmo=1) {
   if (!u.acciones) return;
-  if (u.tipo==='caballero' && nombre!=='Death_A') nombre = /Attack/.test(nombre) ? nombre : 'Sit_Chair_Idle';
   const a=u.acciones[nombre] || u.acciones.Idle; if (!a) return;
   a.timeScale=ritmo;
   if (u.anim===nombre) return;
@@ -852,8 +852,6 @@ function moverModelo(u, dt, t) {
   let dif=u.giro-g.rotation.y; dif=Math.atan2(Math.sin(dif),Math.cos(dif)); g.rotation.y+=dif*Math.min(1,dt*10);
   const anda = u.camino?.length>0;
   if (u.nave) { u.nave.position.y=-0.2+Math.sin(t*2+u.id)*0.04; u.nave.rotation.z=Math.sin(t*1.6+u.id)*0.05; }
-  if (u.montado) { u.montado.patas.forEach((p,k)=>{ const f=t*11+[0,Math.PI,Math.PI,0][k]; p.rotation.x=anda?Math.sin(f)*0.65:0; p.rodilla.rotation.x=anda?Math.max(0,Math.cos(f))*0.9:0; });
-    const bote=anda?Math.abs(Math.sin(t*11))*0.07:0; u.montado.position.y=bote; u.o.position.y=0.34+bote; u.montado.cola.rotation.x=0.5+Math.sin(t*5+u.id)*0.2; u.montado.rotation.x=u.golpe>0?-u.golpe*0.35:0; }
   if (u.carro) { if (anda) { u.carro.ruedas.forEach(w=>w.rotation.x+=dt*5); u.carro.mula.patas.forEach((p,k)=>{ const f=t*8+[0,Math.PI,Math.PI,0][k]; p.rotation.x=Math.sin(f)*0.45; p.rodilla.rotation.x=Math.max(0,Math.cos(f))*0.7; }); } else u.carro.mula.patas.forEach(p=>{ p.rotation.x=0; p.rodilla.rotation.x=0; }); }
   if (u.maquina) { if (anda) u.maquina.ruedas.forEach(r=>r.rotation.x+=dt*6); u.maquina.brazo.rotation.x = u.golpe>0 ? (u.golpe>0.45?(0.8-u.golpe)*4.4:u.golpe*3.4) : 0; }
   g.visible = !u.dentro && (u.equipo===0 || !!ve[u.celda]);
@@ -1373,7 +1371,7 @@ function menu(titulo='') {
     + (S&&!S.fin || g ? '<button data-a="exportar"><i>⬇️</i>Guardar partida en un archivo</button>' : '') + '<button data-a="importar"><i>⬆️</i>Cargar partida desde un archivo</button>'
     + '<h3>Tu cultura</h3><div class="rejilla">'+Object.entries(CULTURAS_ARQ).map(([k,v])=>`<button data-a="estilo:${k}" class="${estiloElegido===k?'on':''}"><b>${v.i} ${v.n}</b><small>${v.nota}</small></button>`).join('')+'</div>'
     + '<h3>Partida nueva</h3>' + Object.entries(DIFS).map(([n,v])=>`<button data-a="nueva:${n}"><i>${v.i}</i>${n}<small>${v.nota}</small></button>`).join('')
-    + '<div class="t"><b>En computadora:</b> clic para elegir, arrastra para elegir varios soldados, clic derecho para mover o atacar, rueda para acercar, WASD para moverte, Q y E para girar, espacio para pausar.<br><b>En celular:</b> toca para elegir y vuelve a tocar para mover; un dedo mueve el mapa, dos acercan.</div>';
+    + '<div class="t"><b>En computadora:</b> clic para elegir, arrastra para elegir varios soldados, clic derecho para mover o atacar, rueda para acercar, WASD para moverte, Q y E para girar, espacio para pausar.<br><b>En celular:</b> toca para elegir y vuelve a tocar para mover; un dedo mueve el mapa, dos acercan.</div>'+'<p style="font-size:11px;opacity:.7;margin:8px 0 0">Figuras: 0 A.D. (Wildfire Games) y Millennium A.D. · <a href="./CREDITOS.md" style="color:inherit">CC BY-SA 3.0</a></p>';
   $('menu').style.display='flex';
 }
 function fin(texto) { if (S.fin) return; S.fin=texto; try { localStorage.removeItem(CLAVE); } catch(err) {} setTimeout(()=>menu(texto+'<br><small>'+N.resumen()+'</small>'), 1500); }
@@ -1505,8 +1503,8 @@ addEventListener('click', ev => {
   else if (a==='pausa') pausa=!pausa;
   else if (a==='vel') { velocidad=+v; pausa=false; }
   else if (a==='girar') vistaCam.giro+=Math.PI/3;
-  else if (a==='mas') vistaCam.dist=lim(vistaCam.dist*0.8,9,70);
-  else if (a==='menos') vistaCam.dist=lim(vistaCam.dist*1.25,9,70);
+  else if (a==='mas') vistaCam.dist=lim(vistaCam.dist*0.8,6,70);
+  else if (a==='menos') vistaCam.dist=lim(vistaCam.dist*1.25,6,70);
   else if (a==='sonido') sonido=!sonido;
   else if (a==='calidad') { calidad(!alta); avisa(alta?'Gráficos altos':'Gráficos ligeros (más fluido)'); }
   else if (a==='construir') { colocando = colocando===v?null:v; puntoObra=null; if (MOVIL) cajon=null; else if (colocando) avisa(`Elige dónde va: ${EDIFICIOS[v].n} (el círculo se pone verde donde cabe)`); }
@@ -1671,7 +1669,7 @@ lienzo.addEventListener('pointerdown', ev => { despertarAudio(); lienzo.setPoint
 lienzo.addEventListener('pointermove', ev => {
   puntero = ev.pointerType==='touch' ? null : [ev.offsetX,ev.offsetY];
   const a=dedos.get(ev.pointerId); if (!a||!arrastre) return; dedos.set(ev.pointerId,[ev.offsetX,ev.offsetY]);
-  if (dedos.size===2) { const [p,q]=[...dedos.values()], d=Math.hypot(p[0]-q[0],p[1]-q[1]); if (pellizco) vistaCam.dist=lim(vistaCam.dist*pellizco/d,9,70); pellizco=d; arrastre.movido=99; return; }
+  if (dedos.size===2) { const [p,q]=[...dedos.values()], d=Math.hypot(p[0]-q[0],p[1]-q[1]); if (pellizco) vistaCam.dist=lim(vistaCam.dist*pellizco/d,6,70); pellizco=d; arrastre.movido=99; return; }
   const dx=ev.offsetX-a[0], dy=ev.offsetY-a[1]; arrastre.movido+=Math.abs(dx)+Math.abs(dy);
   if (!arrastre.tactil && arrastre.boton===0) { if (arrastre.movido>(arrastre.tactil?14:8)) marco={x0:arrastre.x,y0:arrastre.y,x1:ev.offsetX,y1:ev.offsetY}; }
   else if (arrastre.movido>(arrastre.tactil?14:8)) { const k=vistaCam.dist/H()*1.15, s=Math.sin(vistaCam.giro), c=Math.cos(vistaCam.giro); mover(-(dx*c+dy*s*1.35)*k, -(-dx*s+dy*c*1.35)*k); }
@@ -1694,7 +1692,7 @@ function soltarDedo(ev) {
 }
 lienzo.addEventListener('pointerup', soltarDedo); lienzo.addEventListener('pointercancel', ev=>{ dedos.delete(ev.pointerId); arrastre=marco=null; });
 lienzo.addEventListener('contextmenu', ev=>ev.preventDefault());
-lienzo.addEventListener('wheel', ev => { ev.preventDefault(); vistaCam.dist=lim(vistaCam.dist*(ev.deltaY>0?1.12:0.89),9,70); }, {passive:false});
+lienzo.addEventListener('wheel', ev => { ev.preventDefault(); vistaCam.dist=lim(vistaCam.dist*(ev.deltaY>0?1.12:0.89),6,70); }, {passive:false});
 function mover(dx,dz) { siguiendo=null; vistaCam.x=lim(vistaCam.x+dx,4,COLS*2-4); vistaCam.z=lim(vistaCam.z+dz,4,FILAS*1.73-2); miniSucio=true; }
 const teclas = new Set();
 addEventListener('keydown', ev => { const k=ev.key.toLowerCase(); teclas.add(k);
@@ -1821,4 +1819,4 @@ function cuadro(ms) {
 addEventListener('pagehide', guardar);
 cargar().then(()=>{ menu(); requestAnimationFrame(cuadro); window.__listo=true; }).catch(err=>{ $('menucuerpo').innerHTML='No se pudo cargar el mundo: '+err.message; console.error(err); });
 // Acceso para pruebas
-window.juego = {medir, tocarVia, get trazando(){return trazando;}, andar, ir, propuesta, construirAqui, partesDe, modulos, bonosDe, moverEdificio, set colocando(v){colocando=v;}, get colocando(){return colocando;}, vestir, sitio, radioDe, lugarDe, N, get estiloElegido(){return estiloElegido;}, set estiloElegido(v){estiloElegido=v;}, altura, get geo(){return geo;}, puestoDe, M, get territorio(){return territorio;}, calidad, transitable, buscarCamino, actividad, mas, menos, tareaDe, R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};
+window.juego = {foto(){ for (const u of unidades) moverModelo(u, 0.02, performance.now()/1000); marcar(); ponerCamara(); camara.updateMatrixWorld(); if (suelo3d) suelo3d.actualizar(); render.render(escena,camara); return lienzo.toDataURL('image/jpeg',0.9); }, persona, THREE, render, medir, tocarVia, get trazando(){return trazando;}, andar, ir, propuesta, construirAqui, partesDe, modulos, bonosDe, moverEdificio, set colocando(v){colocando=v;}, get colocando(){return colocando;}, vestir, sitio, radioDe, lugarDe, N, get estiloElegido(){return estiloElegido;}, set estiloElegido(v){estiloElegido=v;}, altura, get geo(){return geo;}, puestoDe, M, get territorio(){return territorio;}, calidad, transitable, buscarCamino, actividad, mas, menos, tareaDe, R, get tiles(){return tiles;}, convocar, abrirEleccion, asignar, decidir, hora, get S(){return S;}, get unidades(){return unidades;}, get edificios(){return edificios;}, nueva, simular, crearUnidad, crearEdificio, porQueNo, pos, BASES, vistaCam, seleccionar, anillo, empleo, encargar, castilloDe, guardar, continuar, leer, get pausa(){return pausa;}, set pausa(v){pausa=v;}, verTodo(){ visto.fill(1); nieblaSucia=true; actualizarNiebla(); }};
